@@ -3,17 +3,27 @@ import { today } from './dates'
 
 /**
  * Tag scheme:
- *   D-01  adult female (doe / ewe) bought or registered
- *   B-01  adult male (buck / ram)
- *   K26-01 goat kid born on farm in 2026
- *   L26-01 lamb born on farm in 2026
+ *   D-01 / B-01      goat or sheep: female / male
+ *   K26-01 / L26-01  goat kid / lamb born on farm in 2026
+ *   C-01 / BL-01     cow / bull
+ *   CF26-01          cow calf born in 2026
+ *   BF-01 / BB-01    buffalo / buffalo bull
+ *   BC26-01          buffalo calf born in 2026
  */
+const ADULT_PREFIX: Record<Species, Record<Sex, string>> = {
+  goat: { F: 'D-', M: 'B-' },
+  sheep: { F: 'D-', M: 'B-' },
+  cow: { F: 'C-', M: 'BL-' },
+  buffalo: { F: 'BF-', M: 'BB-' },
+}
+const NEWBORN_PREFIX: Record<Species, string> = { goat: 'K', sheep: 'L', cow: 'CF', buffalo: 'BC' }
+
 export function tagPrefix(opts: { species: Species; sex: Sex; newborn: boolean; date?: ISODate }): string {
   if (opts.newborn) {
     const yy = (opts.date ?? today()).slice(2, 4)
-    return `${opts.species === 'goat' ? 'K' : 'L'}${yy}-`
+    return `${NEWBORN_PREFIX[opts.species]}${yy}-`
   }
-  return opts.sex === 'F' ? 'D-' : 'B-'
+  return ADULT_PREFIX[opts.species][opts.sex]
 }
 
 /** Normalise a typed tag: trim, upper-case, no spaces. */

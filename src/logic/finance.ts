@@ -1,8 +1,8 @@
-import { expenseKind, type ExpenseCategory, type ISODate } from '../db/types'
+import { expenseKind, sectionOf, type ExpenseCategory, type ISODate, type Section } from '../db/types'
 import type { FarmData } from './data'
 
 export type CostCategory = ExpenseCategory | 'animals'
-export type IncomeCategory = 'sales' | 'wool'
+export type IncomeCategory = 'sales' | 'wool' | 'milk'
 
 /**
  * income: animal sales and wool.
@@ -17,6 +17,7 @@ export interface Entry {
   amount: number
   group: MoneyGroup
   category: CostCategory | IncomeCategory
+  section: Section
   label: string
 }
 
@@ -26,23 +27,48 @@ export interface Entry {
  */
 export function ledger(data: FarmData): Entry[] {
   const e: Entry[] = []
-  const tag = (id: string) => data.animalsById.get(id)?.tag ?? '?'
-  for (const s of data.sales) e.push({ date: s.date, amount: s.price, group: 'income', category: 'sales', label: tag(s.animalId) })
-  for (const s of data.shearings) if (s.woolIncome) e.push({ date: s.date, amount: s.woolIncome, group: 'income', category: 'wool', label: '' })
-  for (const x of data.expenses) e.push({ date: x.date, amount: x.amount, group: expenseKind(x.category), category: x.category, label: x.note ?? '' })
+  const animal = (id: string) => data.animalsById.get(id)
+  const tag = (id: string) => animal(id)?.tag ?? '?'
+  const sec = (id: string): Section => {
+    const a = animal(id)
+    return a ? sectionOf(a.species) : 'small'
+  }
+  /** A record covering several animals: dairy or goats & sheep if they are all one kind, else shared. */
+  const secOfMany = (ids: string[]): Section => {
+    const kinds = new Set(ids.map(sec))
+    return kinds.size === 1 ? [...kinds][0] : 'shared'
+  }
+  for (const s of data.sales) e.push({ date: s.date, amount: s.price, group: 'income', category: 'sales', section: sec(s.animalId), label: tag(s.animalId) })
+  for (const s of data.shearings) if (s.woolIncome) e.push({ date: s.date, amount: s.woolIncome, group: 'income', category: 'wool', section: 'small', label: '' })
+  for (const d of data.deliveries) {
+    const amount = Math.round(d.litres * d.rate)
+    if (amount) e.push({ date: d.date, amount, group: 'income', category: 'milk', section: 'dairy', label: data.customers.find((c) => c.id === d.customerId)?.name ?? '' })
+  }
+  for (const x of data.expenses) {
+    e.push({ date: x.date, amount: x.amount, group: expenseKind(x.category), category: x.category, section: x.section ?? 'small', label: x.note ?? '' })
+  }
   for (const t of data.treatments) {
-    if (t.cost) e.push({ date: t.date, amount: t.cost, group: 'running', category: t.vetVisit ? 'vet' : 'medicine', label: `${tag(t.animalId)} ${t.symptoms}` })
+    if (t.cost) e.push({ date: t.date, amount: t.cost, group: 'running', category: t.vetVisit ? 'vet' : 'medicine', section: sec(t.animalId), label: `${tag(t.animalId)} ${t.symptoms}` })
   }
-  for (const d of data.dewormings) if (d.cost) e.push({ date: d.date, amount: d.cost, group: 'running', category: 'medicine', label: d.product })
+  for (const d of data.dewormings) if (d.cost) e.push({ date: d.date, amount: d.cost, group: 'running', category: 'medicine', section: secOfMany(d.animalIds), label: d.product })
   for (const v of data.vaccinations) {
-    if (v.cost) e.push({ date: v.date, amount: v.cost, group: 'running', category: 'medicine', label: data.vaccineTypes.find((t) => t.id === v.vaccineTypeId)?.name ?? '' })
+    if (v.cost) {
+      e.push({ date: v.date, amount: v.cost, group: 'running', category: 'medicine', section: secOfMany(v.animalIds), label: data.vaccineTypes.find((t) => t.id === v.vaccineTypeId)?.name ?? '' })
+    }
   }
+  for (const t of data.tickSprays) if (t.cost) e.push({ date: t.date, amount: t.cost, group: 'running', category: 'medicine', section: secOfMany(t.animalIds), label: t.product })
+  for (const m of data.matings) if (m.cost) e.push({ date: m.date, amount: m.cost, group: 'running', category: 'ai', section: sec(m.femaleId), label: tag(m.femaleId) })
   for (const a of data.animals) {
     if (a.source === 'bought' && a.purchasePrice && a.purchaseDate) {
-      e.push({ date: a.purchaseDate, amount: a.purchasePrice, group: 'livestock', category: 'animals', label: a.tag })
+      e.push({ date: a.purchaseDate, amount: a.purchasePrice, group: 'livestock', category: 'animals', section: sectionOf(a.species), label: a.tag })
     }
   }
   return e.sort((a, b) => (a.date < b.date ? 1 : -1))
+}
+
+/** Entries for one part of the business; 'all' keeps everything, including shared costs. */
+export function forSection(entries: Entry[], section: Section | 'all'): Entry[] {
+  return section === 'all' ? entries : entries.filter((x) => x.section === section)
 }
 
 export interface Summary {

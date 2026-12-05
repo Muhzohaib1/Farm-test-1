@@ -32,13 +32,27 @@ export function animalTimeline(data: FarmData, a: Animal, t: T): TimelineEvent[]
   }
   for (const m of data.matings) {
     if (m.femaleId !== a.id && m.maleId !== a.id) continue
-    const other = m.femaleId === a.id ? tag(m.maleId) : tag(m.femaleId)
+    const ai = m.method === 'ai'
+    const other = m.femaleId === a.id ? (ai ? m.semen ?? '?' : tag(m.maleId)) : tag(m.femaleId)
+    const preg = m.pregResult ? ` — ${t(m.pregResult === 'pregnant' ? 'preg_pregnant' : 'preg_open')}` : m.failed ? ` — ${t('mating_failed')}` : ''
     ev.push({
-      key: m.id, date: m.date, icon: '❤️', title: `${t('mating')} × ${other}`, group: 'breeding',
-      detail: m.femaleId === a.id ? `${t('due_date')}: ${fmtDate(m.dueDate)}${m.failed ? ` — ${t('mating_failed')}` : ''}` : undefined,
+      key: m.id, date: m.date, icon: ai ? '💉' : '❤️', title: `${ai ? t('ai_short') : t('mating')} × ${other}`, group: 'breeding',
+      detail: m.femaleId === a.id ? `${t('due_date')}: ${fmtDate(m.dueDate)}${preg}` : undefined,
       link: `/breeding/mating?id=${m.id}`,
     })
   }
+  for (const h of data.heats) {
+    if (h.animalId === a.id) ev.push({ key: h.id, date: h.date, icon: '🔥', title: t('heat'), detail: h.notes, group: 'breeding', link: `/health/heat?id=${h.id}` })
+  }
+  for (const m of data.mastitis) {
+    if (m.animalId !== a.id) continue
+    ev.push({ key: m.id, date: m.date, icon: m.result === 'positive' ? '🔴' : '🧪', title: `${t('mastitis_test')}: ${t(`mastitis_${m.result}`)}`, detail: m.notes, group: 'health', link: `/health/mastitis?id=${m.id}` })
+  }
+  for (const x of data.tickSprays) {
+    if (x.animalIds.includes(a.id)) ev.push({ key: x.id, date: x.date, icon: '🕷️', title: `${t('tick_spray')}: ${x.product}`, group: 'health', link: `/health/ticks?id=${x.id}` })
+  }
+  if (a.dryDate) ev.push({ key: 'dry', date: a.dryDate, icon: '🛑', title: t('dry_off'), group: 'other' })
+
   for (const b of data.births) {
     if (b.motherId !== a.id && b.fatherId !== a.id) continue
     const alive = b.kids.filter((k) => k.alive).length

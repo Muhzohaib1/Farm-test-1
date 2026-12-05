@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AnimalBadge, AnimalPicker, Btn, Card, Choice, DateField, Empty, Field, Page, Req, TextArea, TextIn, Toggle, Warning, toast } from '../components/ui'
+import { AnimalBadge, AnimalPicker, Btn, Card, Choice, DateField, Empty, Field, NumIn, Page, Req, TextArea, TextIn, Toggle, Warning, toast, toNum } from '../components/ui'
 import { useFarm } from '../data'
 import { add, batch, update } from '../db/db'
-import { BREEDS, type Breed, type Kid, type Sex } from '../db/types'
+import { BREEDS_BY_SPECIES, isCattle, type Breed, type Kid, type PregResult, type Sex } from '../db/types'
 import { useI18n } from '../i18n'
-import { GESTATION_DAYS, checkInbreeding, dueDate, openPregnancies } from '../logic/breeding'
-import { fmtDate, today } from '../lib/dates'
+import { GESTATION_DAYS, checkInbreeding, checkSemen, dueDate, openPregnancies } from '../logic/breeding'
+import { PREG_CHECK_DAYS } from '../logic/dairy'
+import { addDays, fmtDate, today } from '../lib/dates'
 import { nextTags, normTag, tagPrefix, tagTaken } from '../lib/tags'
 import { FormActions, useEditing, useParam, usePresent, useSaved } from './common'
 
@@ -69,19 +70,44 @@ export function MatingForm() {
   const [failed, setFailed] = useState(editing?.failed ?? false)
   const [override, setOverride] = useState(editing?.override ?? false)
   const [reason, setReason] = useState(editing?.overrideReason ?? '')
+  const [semen, setSemen] = useState(editing?.semen ?? '')
+  const [technician, setTechnician] = useState(editing?.technician ?? '')
+  const [cost, setCost] = useState(editing?.cost?.toString() ?? '')
+  const [pregResult, setPregResult] = useState<PregResult | undefined>(editing?.pregResult)
+  const [pregDate, setPregDate] = useState(editing?.pregCheckDate ?? today())
 
   const female = femaleId ? data.animalsById.get(femaleId) : undefined
-  const male = maleId ? data.animalsById.get(maleId) : undefined
+  // Cows and buffalo are bred by AI; goats and sheep by a male from the herd.
+  const ai = editing ? editing.method === 'ai' : !!female && isCattle(female.species)
+  const male = !ai && maleId ? data.animalsById.get(maleId) : undefined
   const females = present.filter((a) => a.sex === 'F')
   const males = present.filter((a) => a.sex === 'M' && (!female || a.species === female.species))
-  const check = female && male ? checkInbreeding(female, male, data.animalsByTag) : null
+  const check = female && male ? checkInbreeding(female, male, data.animalsByTag) : female && ai && semen.trim() ? checkSemen(female, semen) : null
+  const sireLabel = ai ? semen.trim() : male?.tag ?? ''
   const due = female ? dueDate(female.species, date) : undefined
-  const canSave = !!female && !!male && female.species === male.species && (!check?.blocked || (override && !!reason.trim()))
+  const blockedOk = !check?.blocked || (override && !!reason.trim())
+  const semenNames = Array.from(new Set(data.matings.map((m) => m.semen).filter(Boolean))) as string[]
+  const missing = [
+    !female && t('female_animal'),
+    !ai && !male && t('male_animal'),
+    ai && !semen.trim() && t('semen_bull'),
+    !!check?.blocked && override && !reason.trim() && t('inbreed_override_reason'),
+  ].filter((x): x is string => !!x)
 
   const save = () =>
     saved(async () => {
       const rec = {
-        femaleId: female!.id, maleId: male!.id, date, dueDate: due!, failed,
+        femaleId: female!.id,
+        maleId: ai ? undefined : male!.id,
+        method: ai ? ('ai' as const) : ('natural' as const),
+        semen: ai ? semen.trim() : undefined,
+        technician: ai ? technician.trim() || undefined : undefined,
+        cost: ai ? toNum(cost) : undefined,
+        date,
+        dueDate: due!,
+        pregResult,
+        pregCheckDate: pregResult ? pregDate : undefined,
+        failed: failed || pregResult === 'open',
         override: check?.blocked ? true : undefined,
         overrideReason: check?.blocked ? reason.trim() : undefined,
       }
@@ -90,25 +116,43 @@ export function MatingForm() {
     })
 
   return (
-    <Page title={t('mating')}>
+    <Page title={ai ? t('ai_title') : t('mating')}>
       <AnimalPicker label={<Req>{t('female_animal')}</Req>} animals={females} value={femaleId} onChange={setFemaleId} />
-      <AnimalPicker label={<Req>{t('male_animal')}</Req>} animals={males} value={maleId} onChange={setMaleId} />
-      <DateField label={<Req>{t('mating_date')}</Req>} value={date} onChange={setDate} max={today()} />
+      {ai ? (
+        <>
+          <Field label={<Req>{t('semen_bull')}</Req>} hint={t('semen_hint')}>
+            <TextIn value={semen} onChange={setSemen} />
+            {semenNames.length > 0 && (
+              <div className="chips">
+                {semenNames.slice(0, 6).map((n) => (
+                  <button type="button" key={n} className={`chip${n === semen ? ' on' : ''}`} onClick={() => setSemen(n)}>{n}</button>
+                ))}
+              </div>
+            )}
+          </Field>
+          <Field label={`${t('technician')} (${t('optional')})`}><TextIn value={technician} onChange={setTechnician} /></Field>
+          <Field label={`${t('ai_cost')} (${t('optional')})`}><NumIn value={cost} onChange={setCost} /></Field>
+        </>
+      ) : (
+        <AnimalPicker label={<Req>{t('male_animal')}</Req>} animals={males} value={maleId} onChange={setMaleId} />
+      )}
+      <DateField label={<Req>{ai ? t('ai_date') : t('mating_date')}</Req>} value={date} onChange={setDate} max={today()} />
       {female && due && (
         <div className="info-box">
           📅 {t('due_calc', { d: fmtDate(due), n: GESTATION_DAYS[female.species], s: t(female.species) })}
+          {ai && <div>🩺 {t('preg_check_on', { d: fmtDate(addDays(date, PREG_CHECK_DAYS)) })}</div>}
         </div>
       )}
 
-      {check && check.reasons.length > 0 && female && male && (
+      {check && check.reasons.length > 0 && female && (
         <Warning level={check.blocked ? 'red' : 'amber'}>
           <b>{t('inbreed_title')}</b>
           <ul>
             {check.reasons.map((r) => (
-              <li key={r}>{t(`inbreed_${r}`, { m: male.tag, f: female.tag })}</li>
+              <li key={r}>{t(`inbreed_${r}`, { m: sireLabel, f: female.tag })}</li>
             ))}
           </ul>
-          <p>{t('inbreed_advice')}</p>
+          <p>{ai ? t('inbreed_advice_ai') : t('inbreed_advice')}</p>
           {check.blocked && (
             <>
               <Toggle checked={override} onChange={setOverride} label={t('inbreed_override')} />
@@ -121,14 +165,20 @@ export function MatingForm() {
           )}
         </Warning>
       )}
-      {editing && <Toggle checked={failed} onChange={setFailed} label={t('mating_failed')} />}
-      <FormActions
-        onSave={save}
-        canSave={canSave}
-        missing={[!female && t('female_animal'), !male && t('male_animal'), !!check?.blocked && override && !reason.trim() && t('inbreed_override_reason')].filter((x): x is string => !!x)}
-        editing={editing}
-        table="matings"
-      />
+
+      {editing && ai && (
+        <Card title={`🩺 ${t('preg_check')}`}>
+          <Choice
+            value={pregResult}
+            onChange={setPregResult}
+            options={[{ value: 'pregnant', label: `✓ ${t('preg_pregnant')}` }, { value: 'open', label: `✕ ${t('preg_open')}` }]}
+          />
+          {pregResult && <DateField label={t('date')} value={pregDate} onChange={setPregDate} max={today()} />}
+          {pregResult === 'open' && <p className="muted small">{t('preg_open_note')}</p>}
+        </Card>
+      )}
+      {editing && !ai && <Toggle checked={failed} onChange={setFailed} label={t('mating_failed')} />}
+      <FormActions onSave={save} canSave={blockedOk} missing={missing} editing={editing} table="matings" />
     </Page>
   )
 }
@@ -165,7 +215,11 @@ export function BirthForm() {
   const [breedSel, setBreedSel] = useState<Breed | undefined>()
   const [notes, setNotes] = useState(editing?.notes ?? '')
 
-  const breed: Breed = breedSel ?? (mother && father && mother.breed === father.breed ? mother.breed : mother && !father ? mother.breed : 'cross')
+  // AI calves: the semen bull's name is kept as the father, since he is not in the herd.
+  const sireName = fatherSel === null && !father && lastMating?.method === 'ai' ? lastMating.semen : undefined
+  const breedList = (mother ? BREEDS_BY_SPECIES[mother.species] : []) as readonly Breed[]
+  const defaultBreed: Breed = mother && father && mother.breed === father.breed ? mother.breed : mother && !father && !sireName ? mother.breed : 'cross'
+  const breed: Breed = breedSel && breedList.includes(breedSel) ? breedSel : breedList.includes(defaultBreed) ? defaultBreed : 'cross'
   const suggested = mother ? nextTags(tagPrefix({ species: mother.species, sex: 'F', newborn: true, date }), data.allAnimals, alive) : []
   const kids: KidDraft[] = Array.from({ length: alive }, (_, i) => ({ sex: sexes[i], tag: normTag(tagEdits[i] ?? suggested[i] ?? '') }))
   const dupInForm = new Set(kids.map((k) => k.tag)).size !== kids.length
@@ -207,14 +261,14 @@ export function BirthForm() {
       for (const k of kids) {
         const a = await add('animals', {
           tag: k.tag, species: mother.species, sex: k.sex, breed, dob: date, source: 'born', status: 'on_farm',
-          motherTag: mother.tag, fatherTag: father?.tag,
+          motherTag: mother.tag, fatherTag: father?.tag ?? sireName,
         })
         kidRecs.push({ sex: k.sex, alive: true, animalId: a.id })
         created++
       }
       for (let i = 0; i < dead; i++) kidRecs.push({ sex: deadSexes[i], alive: false })
       await add('births', {
-        motherId: mother.id, fatherId: father?.id, matingId: lastMating?.id, date, kids: kidRecs, notes: notes || undefined,
+        motherId: mother.id, fatherId: father?.id, sireName, matingId: lastMating?.id, date, kids: kidRecs, notes: notes || undefined,
       })
     })
     toast(t('birth_saved', { n: created }))
@@ -227,7 +281,9 @@ export function BirthForm() {
     <Page title={t('birth')}>
       <AnimalPicker label={<Req>{t('mother')}</Req>} animals={females} value={motherId} onChange={setMotherId} />
       <AnimalPicker label={t('father')} animals={males} value={fatherId} onChange={(v) => setFatherSel(v)} allowNone />
-      {fatherSel === null && lastMating && <p className="muted small">{t('father_from_mating')} ({fmtDate(lastMating.date)})</p>}
+      {fatherSel === null && lastMating && (
+        <p className="muted small">{sireName ? `${t('semen_bull')}: ${sireName} — ` : ''}{t('father_from_mating')} ({fmtDate(lastMating.date)})</p>
+      )}
       <DateField label={<Req>{t('birth_date')}</Req>} value={date} onChange={setDate} max={now} />
       <Field label={t('born_alive')}>
         <Choice value={alive} onChange={setAlive} cols={5} options={[0, 1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }))} />
@@ -261,7 +317,7 @@ export function BirthForm() {
         ))}
       {alive > 0 && (
         <Field label={t('breed_of_kids')}>
-          <Choice value={breed} onChange={setBreedSel} cols={3} options={BREEDS.map((b) => ({ value: b, label: t(`breed_${b}`) }))} />
+          <Choice value={breed} onChange={setBreedSel} cols={mother && isCattle(mother.species) ? 2 : 3} options={breedList.map((b) => ({ value: b, label: t(`breed_${b}`) }))} />
         </Field>
       )}
       <Field label={t('notes')}><TextArea value={notes} onChange={setNotes} /></Field>

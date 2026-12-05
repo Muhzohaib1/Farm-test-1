@@ -11,7 +11,7 @@ export interface Headcount {
 export function headcount(animals: Animal[], now: ISODate): Headcount {
   const h: Headcount = {
     total: 0,
-    bySpecies: { goat: { F: 0, M: 0, total: 0 }, sheep: { F: 0, M: 0, total: 0 } },
+    bySpecies: { goat: { F: 0, M: 0, total: 0 }, sheep: { F: 0, M: 0, total: 0 }, cow: { F: 0, M: 0, total: 0 }, buffalo: { F: 0, M: 0, total: 0 } },
     byAge: { young: 0, grower: 0, adult: 0, unknown: 0 },
   }
   for (const a of animals) {
@@ -75,7 +75,7 @@ export function arrival(a: Animal): ISODate | undefined {
 export function herdOverTime(animals: Animal[], months = 24, now: ISODate) {
   return lastMonths(months, now).map((m) => {
     const end = m === now.slice(0, 7) ? now : endOfMonth(m)
-    const row = { month: m, goat: 0, sheep: 0 }
+    const row = { month: m, goat: 0, sheep: 0, cow: 0, buffalo: 0 }
     for (const a of animals) {
       const start = arrival(a)
       if (!start || start > end) continue

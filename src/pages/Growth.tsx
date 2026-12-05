@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Legend, LineChart, SERIES } from '../components/charts'
-import { Card, Choice, Empty, Page } from '../components/ui'
+import { Card, Empty, Page, SpeciesChoice } from '../components/ui'
 import { useFarm } from '../data'
-import type { Animal, Species, Weight } from '../db/types'
+import { SPECIES, isCattle, type Animal, type Species, type Weight } from '../db/types'
 import { useI18n } from '../i18n'
 import { daysBetween, fmtDate } from '../lib/dates'
 import { fmtNum } from '../lib/format'
@@ -54,7 +54,7 @@ export function Growth() {
 
   return (
     <Page title={t('compare_season')}>
-      <Choice value={species} onChange={setSpecies} options={[{ value: 'goat', label: `🐐 ${t('goats')}` }, { value: 'sheep', label: `🐑 ${t('sheep_pl')}` }]} />
+      <SpeciesChoice value={species} onChange={setSpecies} only={SPECIES.filter((x) => !isCattle(x) || data.animals.some((a) => a.species === x))} />
       {seasons.length > 0 && (
         <div className="chips scroll">
           {seasons.map((s) => (

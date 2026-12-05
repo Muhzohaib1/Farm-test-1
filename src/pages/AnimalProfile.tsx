@@ -10,12 +10,15 @@ import { breedingStart, openPregnancies } from '../logic/breeding'
 import { children, isPresent } from '../logic/data'
 import { lastFamacha } from '../logic/health'
 import { readyForBreeding, readyToSell } from '../logic/readiness'
+import { calvingInterval, dayTotal, isInMilk, lastCalving, milkOf } from '../logic/dairy'
+import { CowMilkChart } from './Dairy'
+import { isCattle } from '../db/types'
 import { animalTimeline, type EventGroup } from '../logic/timeline'
 import { daysBetween, fmtDate, parse, today } from '../lib/dates'
-import { fmtAge, fmtPKR, kindName, sexIcon, speciesIcon } from '../lib/format'
+import { fmtAge, fmtNum, fmtPKR, kindName, sexIcon, speciesIcon } from '../lib/format'
 import { compareTags, normTag } from '../lib/tags'
 
-type Tab = 'overview' | 'timeline' | 'weight' | 'breeding'
+type Tab = 'overview' | 'timeline' | 'milk' | 'weight' | 'breeding'
 
 function ParentLink({ tag }: { tag?: string }) {
   const { t } = useI18n()
@@ -75,16 +78,34 @@ export function AnimalProfile() {
   const bStart = a.sex === 'M' ? breedingStart(a, data.matings) : undefined
   const readiness = readyForBreeding(data, now).some((x) => x.id === a.id) ? 'ready_breed' : readyToSell(data, now).some((x) => x.id === a.id) ? 'ready_sell' : undefined
 
+  const cattleF = isCattle(a.species) && a.sex === 'F'
+  const inMilk = isInMilk(a, data)
+  const calved = cattleF ? lastCalving(a, data) : undefined
+  const recent7 = cattleF ? milkOf(data.milk, a.id).slice(-7) : []
+  const avg7 = recent7.length ? recent7.reduce((s, r) => s + dayTotal(r), 0) / recent7.length : undefined
+  const lactationTotal = calved ? milkOf(data.milk, a.id).filter((r) => r.date >= calved).reduce((s, r) => s + dayTotal(r), 0) : 0
+  const interval = cattleF ? calvingInterval(a, data) : undefined
+  const lastHeat = cattleF ? data.heats.filter((h) => h.animalId === a.id).map((h) => h.date).sort().pop() : undefined
+  const lastAI = cattleF ? data.matings.filter((m) => m.femaleId === a.id && m.method === 'ai').sort((x, y) => (x.date < y.date ? 1 : -1))[0] : undefined
   const actions: Array<{ to: string; icon: string; label: string; show: boolean }> = [
+    { to: '/milk', icon: '🥛', label: t('rec_milk'), show: present && inMilk },
+    { to: `/health/heat?animal=${a.id}`, icon: '🔥', label: t('rec_heat'), show: present && cattleF },
+    { to: `/health/mastitis?animal=${a.id}`, icon: '🧪', label: t('rec_mastitis'), show: present && inMilk },
+    { to: `/dryoff?animal=${a.id}`, icon: '🛑', label: t('dry_off'), show: present && inMilk },
     { to: `/weight?animal=${a.id}`, icon: '⚖️', label: t('rec_weight'), show: present },
     { to: `/health/treatment?animal=${a.id}`, icon: '🩺', label: t('rec_illness'), show: present },
-    { to: `/breeding/mating?${a.sex === 'F' ? 'female' : 'male'}=${a.id}`, icon: '❤️', label: t('rec_mating'), show: present },
+    {
+      to: `/breeding/mating?${a.sex === 'F' ? 'female' : 'male'}=${a.id}`,
+      icon: cattleF ? '💉' : '❤️',
+      label: cattleF ? t('rec_ai') : t('rec_mating'),
+      show: present && !(isCattle(a.species) && a.sex === 'M'),
+    },
     { to: `/breeding/birth?mother=${a.id}`, icon: '🐣', label: t('rec_birth'), show: present && a.sex === 'F' },
     { to: `/sale?animal=${a.id}`, icon: '💰', label: t('rec_sale'), show: present },
     { to: `/death?animal=${a.id}`, icon: '✝', label: t('rec_death'), show: present },
   ]
 
-  const tabs: Tab[] = ['overview', 'timeline', 'weight', 'breeding']
+  const tabs: Tab[] = cattleF ? ['overview', 'milk', 'timeline', 'breeding'] : ['overview', 'timeline', 'weight', 'breeding']
   const shown = timeline.filter((e) => group === 'all' || e.group === group)
 
   return (
@@ -118,6 +139,22 @@ export function AnimalProfile() {
               </Link>
             ))}
           </div>
+          {cattleF && (calved || lastHeat || lastAI) && (
+            <Card title={`🐄 ${inMilk ? t('in_milk') : calved ? t('dry') : t('milk_status_heifer')}`}>
+              {calved && <Labelled k="last_calved">{fmtDate(calved)}{inMilk ? ` · ${t('days_in_milk', { n: daysBetween(calved, now) })}` : ''}</Labelled>}
+              {inMilk && avg7 !== undefined && <Labelled k="avg_7_days">{fmtNum(avg7)} L</Labelled>}
+              {inMilk && lactationTotal > 0 && <Labelled k="lactation_total">{fmtNum(lactationTotal)} L</Labelled>}
+              {!inMilk && a.dryDate && calved && <Labelled k="dried_off_on">{fmtDate(a.dryDate)}</Labelled>}
+              {interval && <Labelled k="calving_interval">{t('days', { n: interval })}</Labelled>}
+              {lastHeat && <Labelled k="last_heat">{fmtDate(lastHeat)}</Labelled>}
+              {lastAI && (
+                <Labelled k="last_ai">
+                  {fmtDate(lastAI.date)} · {lastAI.semen}
+                  {lastAI.pregResult ? ` · ${t(lastAI.pregResult === 'pregnant' ? 'preg_pregnant' : 'preg_open')}` : ''}
+                </Labelled>
+              )}
+            </Card>
+          )}
           {preg && (
             <Card>
               <Labelled k="due_date">
@@ -183,6 +220,13 @@ export function AnimalProfile() {
           </ol>
           {!shown.length && <Empty />}
         </>
+      )}
+
+      {tab === 'milk' && (
+        <Card title={t('milk_per_day')}>
+          <CowMilkChart animalId={a.id} />
+          {inMilk && <Link to="/milk" className="btn btn-primary btn-block">🥛 {t('rec_milk')}</Link>}
+        </Card>
       )}
 
       {tab === 'weight' && (

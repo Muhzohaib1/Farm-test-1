@@ -1307,3 +1307,39 @@ textarea.input {
   color: var(--ink-2);
   font-weight: 700;
 }
+
+/* ---------- dairy ---------- */
+.dairy-card {
+  color: var(--ink);
+  text-decoration: none;
+}
+.milk-head,
+.milk-row {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.milk-row.two {
+  grid-template-columns: 1.6fr 1fr;
+}
+.milk-head {
+  font-size: 0.85rem;
+  color: var(--ink-2);
+  font-weight: 700;
+  text-align: center;
+}
+.milk-cow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.milk-row .input.num {
+  font-size: 1.15rem;
+  text-align: center;
+}
+.add-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

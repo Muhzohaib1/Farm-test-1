@@ -9,9 +9,25 @@ export interface Base {
   deleted?: boolean
 }
 
-export type Species = 'goat' | 'sheep'
+export const SPECIES = ['goat', 'sheep', 'cow', 'buffalo'] as const
+export type Species = (typeof SPECIES)[number]
+/** Cows and buffalo: milked, bred by AI, longer pregnancies. */
+export const isCattle = (s: Species) => s === 'cow' || s === 'buffalo'
+export type Section = 'dairy' | 'small' | 'shared'
+/** Which part of the business an animal belongs to. */
+export const sectionOf = (s: Species): Section => (isCattle(s) ? 'dairy' : 'small')
+
 export type Sex = 'F' | 'M'
-export const BREEDS = ['beetal', 'pahari', 'dumba', 'waziri', 'cross', 'other'] as const
+export const BREEDS_BY_SPECIES = {
+  goat: ['beetal', 'pahari', 'waziri', 'cross', 'other'],
+  sheep: ['dumba', 'pahari', 'waziri', 'cross', 'other'],
+  cow: ['sahiwal', 'cholistani', 'red_sindhi', 'tharparkar', 'dhanni', 'friesian_cross', 'jersey_cross', 'cross', 'other'],
+  buffalo: ['nili_ravi', 'kundi', 'azi_kheli', 'cross', 'other'],
+} as const
+export const BREEDS = [
+  'beetal', 'pahari', 'dumba', 'waziri', 'sahiwal', 'cholistani', 'red_sindhi', 'tharparkar', 'dhanni',
+  'friesian_cross', 'jersey_cross', 'nili_ravi', 'kundi', 'azi_kheli', 'cross', 'other',
+] as const
 export type Breed = (typeof BREEDS)[number]
 export type Source = 'born' | 'bought'
 export type AnimalStatus = 'quarantine' | 'on_farm' | 'sold' | 'died'
@@ -33,6 +49,8 @@ export interface Animal extends Base {
   breedingMale?: boolean
   breedingStart?: ISODate
   separatedDate?: ISODate // young male separated from females
+  lastCalved?: ISODate // cattle entered while already in milk: when she last gave birth
+  dryDate?: ISODate // cattle: milking stopped (dried off) on this date
   hasPhoto?: boolean
   notes?: string
 }
@@ -49,11 +67,20 @@ export interface TagEvent extends Base {
   reason?: string
 }
 
+export type MatingMethod = 'natural' | 'ai'
+export type PregResult = 'pregnant' | 'open'
+
 export interface Mating extends Base {
   femaleId: string
-  maleId: string
+  maleId?: string // natural mating: the male from the herd
+  method?: MatingMethod // missing = natural (records made before AI existed)
+  semen?: string // AI: semen bull's name or code
+  technician?: string
+  cost?: number // AI fee
   date: ISODate
   dueDate: ISODate
+  pregCheckDate?: ISODate
+  pregResult?: PregResult
   failed?: boolean // female did not get pregnant
   override?: boolean
   overrideReason?: string
@@ -69,6 +96,7 @@ export interface Birth extends Base {
   motherId: string
   fatherId?: string
   matingId?: string
+  sireName?: string // AI semen bull, when the father is not in the herd
   date: ISODate
   kids: Kid[]
   notes?: string
@@ -93,11 +121,16 @@ export interface Famacha extends Base {
   score: 1 | 2 | 3 | 4 | 5
 }
 
+/** 'both' = goats and sheep (from the first version), 'cattle' = cows and buffalo. */
+export type VaccineSpecies = Species | 'both' | 'cattle'
+
 export interface VaccineType extends Base {
   name: string
-  species: Species | 'both'
-  intervalDays: number
+  species: VaccineSpecies
+  intervalDays: number // 0 = given once in a lifetime
   minAgeDays: number
+  maxAgeDays?: number // only given up to this age
+  sex?: Sex // only for this sex
   note?: string
   builtin?: boolean
 }
@@ -168,7 +201,9 @@ export interface Sale extends Base {
 }
 
 /** Day-to-day costs of running the farm: taken off monthly profit. */
-export const RUNNING_CATEGORIES = ['feed', 'medicine', 'vet', 'labour', 'rent', 'equipment', 'transport', 'other'] as const
+export const RUNNING_CATEGORIES = [
+  'feed', 'silage', 'concentrate', 'straw', 'medicine', 'vet', 'ai', 'labour', 'rent', 'electricity', 'equipment', 'transport', 'other',
+] as const
 /** One-time investments in the farm itself: counted as investment, not as a monthly loss. */
 export const CAPITAL_CATEGORIES = ['land', 'building', 'machinery', 'water', 'fencing', 'vehicle', 'capital_other'] as const
 export const EXPENSE_CATEGORIES = [...RUNNING_CATEGORIES, ...CAPITAL_CATEGORIES] as const
@@ -185,6 +220,64 @@ export interface Expense extends Base {
   amount: number
   note?: string
   hasPhoto?: boolean // invoice photo stored in `photos` under the same id
+  section?: Section // missing = goats & sheep (records made before the dairy)
+}
+
+/** Cattle: seen on heat. The next heat is expected about 21 days later. */
+export interface Heat extends Base {
+  animalId: string
+  date: ISODate
+  notes?: string
+}
+
+export type MastitisResult = 'negative' | 'trace' | 'positive'
+export interface MastitisTest extends Base {
+  animalId: string
+  date: ISODate
+  result: MastitisResult
+  notes?: string
+}
+
+export interface TickSpray extends Base {
+  date: ISODate
+  product: string
+  wholeHerd: boolean
+  animalIds: string[]
+  cost?: number
+}
+
+/** One cow's milk on one day. id = `milk:<animalId>:<date>` so two phones never make two rows. */
+export interface MilkRecord extends Base {
+  animalId: string
+  date: ISODate
+  morning?: number // litres
+  evening?: number
+}
+
+export type BillingCycle = 'weekly' | 'monthly'
+export interface Customer extends Base {
+  name: string
+  phone?: string
+  rate: number // Rs per litre
+  billing: BillingCycle
+  usualLitres?: number // usual daily quantity, pre-filled on the deliveries sheet
+  active: boolean
+  notes?: string
+}
+
+/** Milk given to a customer on one day. id = `del:<customerId>:<date>`. */
+export interface Delivery extends Base {
+  customerId: string
+  date: ISODate
+  litres: number
+  rate: number // Rs per litre on that day
+}
+
+export interface Payment extends Base {
+  customerId: string
+  date: ISODate
+  amount: number
+  note?: string
 }
 
 export interface Tables {
@@ -204,12 +297,20 @@ export interface Tables {
   shearings: Shearing
   sales: Sale
   expenses: Expense
+  heats: Heat
+  mastitis: MastitisTest
+  tickSprays: TickSpray
+  milk: MilkRecord
+  customers: Customer
+  deliveries: Delivery
+  payments: Payment
 }
 export type TableName = keyof Tables
 
 export const TABLE_NAMES: TableName[] = [
   'animals', 'photos', 'tagEvents', 'matings', 'births', 'dewormings', 'famacha', 'vaccineTypes',
   'vaccinations', 'treatments', 'deaths', 'quarantine', 'weights', 'shearings', 'sales', 'expenses',
+  'heats', 'mastitis', 'tickSprays', 'milk', 'customers', 'deliveries', 'payments',
 ]
 
 /** Fields supplied by the caller when creating a record. */

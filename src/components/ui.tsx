@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Animal, ISODate } from '../db/types'
+import { SPECIES, type Animal, type ISODate, type Species } from '../db/types'
 import { useI18n, type Key } from '../i18n'
 import { addDays, fmtDate, today } from '../lib/dates'
 import { kindName, sexIcon, speciesIcon } from '../lib/format'
@@ -222,6 +222,18 @@ export function DateField({ label, value, onChange, max }: { label: ReactNode; v
 }
 
 /* ---------- animals ---------- */
+
+/** Big buttons for goat / sheep / cow / buffalo. */
+export function SpeciesChoice({ value, onChange, only }: { value: Species; onChange: (s: Species) => void; only?: Species[] }) {
+  const { t } = useI18n()
+  return (
+    <Choice
+      value={value}
+      onChange={onChange}
+      options={(only ?? SPECIES).map((s) => ({ value: s, label: `${speciesIcon(s)} ${t(s)}` }))}
+    />
+  )
+}
 
 export function AnimalBadge({ a, sub }: { a: Animal; sub?: ReactNode }) {
   const { t } = useI18n()

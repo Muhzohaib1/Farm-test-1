@@ -27,6 +27,8 @@ class FarmDB extends Dexie {
     const stores: Record<string, string> = { outbox: 'key, at', meta: 'key' }
     for (const t of TABLE_NAMES) stores[t] = 'id, updatedAt'
     this.version(1).stores(stores)
+    // Version 2 adds the dairy tables (milk, customers, deliveries, payments, heats, mastitis, tick sprays).
+    this.version(2).stores(stores)
   }
 }
 

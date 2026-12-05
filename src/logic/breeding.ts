@@ -2,7 +2,7 @@ import type { Animal, Birth, ISODate, Mating, Species } from '../db/types'
 import { addDays, daysBetween } from '../lib/dates'
 import { normTag } from '../lib/tags'
 
-export const GESTATION_DAYS: Record<Species, number> = { goat: 150, sheep: 147 }
+export const GESTATION_DAYS: Record<Species, number> = { goat: 150, sheep: 147, cow: 283, buffalo: 310 }
 
 export function dueDate(species: Species, matingDate: ISODate): ISODate {
   return addDays(matingDate, GESTATION_DAYS[species])
@@ -82,7 +82,7 @@ export function openPregnancies(
   }
   const out: PregnancyStatus[] = []
   for (const m of latest.values()) {
-    if (m.failed) continue
+    if (m.failed || m.pregResult === 'open') continue
     const female = animalsById.get(m.femaleId)
     if (!female || (female.status !== 'on_farm' && female.status !== 'quarantine')) continue
     const born = births.some((b) => b.motherId === m.femaleId && b.date >= m.date)
@@ -101,3 +101,11 @@ export function breedingStart(male: Animal, matings: Mating[]): ISODate | undefi
 }
 
 export const MALE_REPLACE_DAYS = 730
+
+/**
+ * AI: warn when the semen bull is the female's own father (her father's tag or
+ * name is stored as the semen code when she was born from AI).
+ */
+export function checkSemen(female: Pick<Animal, 'fatherTag'>, semen: string): InbreedingResult {
+  return eq(female.fatherTag, semen) ? { blocked: true, reasons: ['male_is_father'] } : { blocked: false, reasons: [] }
+}

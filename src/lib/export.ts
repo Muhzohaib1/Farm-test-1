@@ -1,4 +1,7 @@
-import { expenseKind, type ISODate } from '../db/types'
+import { expenseKind, type ISODate, type Section } from '../db/types'
+import { balance } from '../logic/dairy'
+
+const SECTION_NAME: Record<Section, string> = { dairy: 'Dairy', small: 'Goats & sheep', shared: 'Shared' }
 import type { FarmData } from '../logic/data'
 import { daysBetween, fmtDate, today } from './dates'
 import { compareTags } from './tags'
@@ -18,20 +21,24 @@ export function buildSheets(data: FarmData): Sheet[] {
   const tags = (ids: string[]) => ids.map(tag).sort(compareTags).join(' ')
   const byDate = <T extends { date: string }>(xs: T[]) => [...xs].sort((a, b) => (a.date < b.date ? -1 : 1))
   const vname = (id: string) => data.vaccineTypes.find((v) => v.id === id)?.name ?? ''
+  const cust = (id: string) => data.customers.find((c) => c.id === id)?.name ?? ''
 
   return [
     {
       name: 'Animals',
-      headers: ['Tag', 'Species', 'Sex', 'Breed', 'Date of birth', 'DOB approximate', 'Mother', 'Father', 'Source', 'Purchase date', 'Purchase price (PKR)', 'Status', 'Date sold/died', 'Breeding male', 'Breeding since', 'Separated', 'Notes'],
+      headers: ['Tag', 'Species', 'Sex', 'Breed', 'Date of birth', 'DOB approximate', 'Mother', 'Father', 'Source', 'Purchase date', 'Purchase price (PKR)', 'Status', 'Date sold/died', 'Breeding male', 'Breeding since', 'Separated', 'Last calved', 'Dried off', 'Notes'],
       rows: [...data.animals].sort((a, b) => compareTags(a.tag, b.tag)).map((a) => [
         a.tag, a.species, a.sex === 'F' ? 'Female' : 'Male', a.breed, d(a.dob), a.dobApprox ? 'yes' : '', a.motherTag, a.fatherTag, a.source,
-        d(a.purchaseDate), a.purchasePrice, a.status, d(a.exitDate), a.breedingMale ? 'yes' : '', d(a.breedingStart), d(a.separatedDate), a.notes,
+        d(a.purchaseDate), a.purchasePrice, a.status, d(a.exitDate), a.breedingMale ? 'yes' : '', d(a.breedingStart), d(a.separatedDate), d(a.lastCalved), d(a.dryDate), a.notes,
       ]),
     },
     {
       name: 'Matings',
-      headers: ['Date', 'Female', 'Male', 'Due date', 'Not pregnant', 'Inbreeding override', 'Override reason'],
-      rows: byDate(data.matings).map((m) => [d(m.date), tag(m.femaleId), tag(m.maleId), d(m.dueDate), m.failed ? 'yes' : '', m.override ? 'yes' : '', m.overrideReason]),
+      headers: ['Date', 'Female', 'Method', 'Male / semen bull', 'Technician', 'AI fee (PKR)', 'Due date', 'Pregnancy check', 'Check date', 'Not pregnant', 'Inbreeding override', 'Override reason'],
+      rows: byDate(data.matings).map((m) => [
+        d(m.date), tag(m.femaleId), m.method === 'ai' ? 'AI' : 'natural', m.method === 'ai' ? m.semen : tag(m.maleId), m.technician, m.cost, d(m.dueDate),
+        m.pregResult, d(m.pregCheckDate), m.failed ? 'yes' : '', m.override ? 'yes' : '', m.overrideReason,
+      ]),
     },
     {
       name: 'Births',
@@ -91,8 +98,43 @@ export function buildSheets(data: FarmData): Sheet[] {
     },
     {
       name: 'Expenses',
-      headers: ['Date', 'Type', 'Category', 'Amount (PKR)', 'Note', 'Invoice photo in app'],
-      rows: byDate(data.expenses).map((x) => [d(x.date), expenseKind(x.category) === 'capital' ? 'One-time investment' : 'Running cost', x.category, x.amount, x.note, x.hasPhoto ? 'yes' : '']),
+      headers: ['Date', 'Business', 'Type', 'Category', 'Amount (PKR)', 'Note', 'Invoice photo in app'],
+      rows: byDate(data.expenses).map((x) => [d(x.date), SECTION_NAME[x.section ?? 'small'], expenseKind(x.category) === 'capital' ? 'One-time investment' : 'Running cost', x.category, x.amount, x.note, x.hasPhoto ? 'yes' : '']),
+    },
+    {
+      name: 'Milk',
+      headers: ['Date', 'Tag', 'Morning (L)', 'Evening (L)', 'Total (L)'],
+      rows: byDate(data.milk).map((r) => [d(r.date), tag(r.animalId), r.morning, r.evening, (r.morning ?? 0) + (r.evening ?? 0)]),
+    },
+    {
+      name: 'Customers',
+      headers: ['Name', 'Phone', 'Rate (PKR/L)', 'Billing', 'Usual litres/day', 'Active', 'Balance owed (PKR)', 'Notes'],
+      rows: data.customers.map((c) => [c.name, c.phone, c.rate, c.billing, c.usualLitres, c.active ? 'yes' : 'no', balance(c.id, data), c.notes]),
+    },
+    {
+      name: 'Milk deliveries',
+      headers: ['Date', 'Customer', 'Litres', 'Rate (PKR/L)', 'Amount (PKR)'],
+      rows: byDate(data.deliveries).map((x) => [d(x.date), cust(x.customerId), x.litres, x.rate, Math.round(x.litres * x.rate)]),
+    },
+    {
+      name: 'Payments',
+      headers: ['Date', 'Customer', 'Amount (PKR)', 'Note'],
+      rows: byDate(data.payments).map((x) => [d(x.date), cust(x.customerId), x.amount, x.note]),
+    },
+    {
+      name: 'Heats',
+      headers: ['Date', 'Tag', 'Notes'],
+      rows: byDate(data.heats).map((x) => [d(x.date), tag(x.animalId), x.notes]),
+    },
+    {
+      name: 'Mastitis tests',
+      headers: ['Date', 'Tag', 'Result', 'Notes'],
+      rows: byDate(data.mastitis).map((x) => [d(x.date), tag(x.animalId), x.result, x.notes]),
+    },
+    {
+      name: 'Tick sprays',
+      headers: ['Date', 'Product', 'Whole herd', 'Animals', 'Cost (PKR)'],
+      rows: byDate(data.tickSprays).map((x) => [d(x.date), x.product, x.wholeHerd ? 'yes' : '', tags(x.animalIds), x.cost]),
     },
     {
       name: 'Tag replacements',

@@ -15,6 +15,8 @@ import { pushState, savedHour, turnOff, turnOn, phoneTimeZone, type PushState } 
 export function More() {
   const { t } = useI18n()
   const items: Array<{ to: string; icon: string; k: Key }> = [
+    { to: '/dairy', icon: '🐄', k: 'dairy' },
+    { to: '/customers', icon: '👥', k: 'customers' },
     { to: '/money', icon: '💰', k: 'money' },
     { to: '/breeding', icon: '🐣', k: 'births_due' },
     { to: '/quarantine', icon: '🚧', k: 'quarantine' },

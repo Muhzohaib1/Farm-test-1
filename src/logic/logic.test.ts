@@ -21,6 +21,7 @@ const animal = (p: Partial<Animal>): Animal => ({
 const empty = (): RawData => ({
   animals: [], tagEvents: [], matings: [], births: [], dewormings: [], famacha: [], vaccineTypes: [],
   vaccinations: [], treatments: [], deaths: [], quarantine: [], weights: [], shearings: [], sales: [], expenses: [],
+  heats: [], mastitis: [], tickSprays: [], milk: [], customers: [], deliveries: [], payments: [],
 })
 const farm = (p: Partial<RawData>) => {
   const raw = { ...empty(), ...p }

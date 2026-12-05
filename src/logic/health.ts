@@ -1,4 +1,4 @@
-import type { Animal, Birth, Deworming, DrugGroup, Famacha, ISODate, Mating, Vaccination, VaccineType } from '../db/types'
+import { isCattle, type Animal, type Birth, type Deworming, type DrugGroup, type Famacha, type ISODate, type Mating, type Vaccination, type VaccineType } from '../db/types'
 import { addDays, daysBetween } from '../lib/dates'
 import { ageDays, isPresent } from './data'
 
@@ -32,8 +32,11 @@ export function repeatedGroup(dewormings: Deworming[], proposed?: { group: DrugG
   return tail.length === 3 && tail.every((g) => g === tail[0]) ? tail[0] : null
 }
 
-export function appliesTo(v: VaccineType, a: Animal) {
-  return v.species === 'both' || v.species === a.species
+/** 'both' means goats and sheep (from the first version); 'cattle' means cows and buffalo. */
+export function appliesTo(v: VaccineType, a: Pick<Animal, 'species' | 'sex'>) {
+  const species =
+    v.species === 'both' ? !isCattle(a.species) : v.species === 'cattle' ? isCattle(a.species) : v.species === a.species
+  return species && (!v.sex || v.sex === a.sex)
 }
 
 export interface VaccineDue {
@@ -67,6 +70,8 @@ export function vaccinesDue(
       const age = ageDays(a, now)
       if (age !== undefined && age < type.minAgeDays) continue
       const last = byAnimal.get(a.id)
+      if (type.intervalDays === 0 && last) continue // given once in a lifetime, already done
+      if (!last && type.maxAgeDays !== undefined && (age === undefined || age > type.maxAgeDays)) continue // too old for it now
       const dueDate = last ? addDays(last, type.intervalDays) : now
       const daysLeft = daysBetween(now, dueDate)
       if (daysLeft <= soonDays) due.push({ animal: a, last, due: dueDate, daysLeft })
@@ -143,7 +148,7 @@ export function flaggedAnimals(
   const last = lastFamacha(famacha)
   const out: Array<{ animal: Animal; check: Famacha }> = []
   for (const a of animals) {
-    if (!isPresent(a)) continue
+    if (!isPresent(a) || isCattle(a.species)) continue
     const f = last.get(a.id)
     if (!f || !famachaAdvice(f.score, f.score === 3 ? risk(a) : undefined).deworm) continue
     const treated = dewormings.some((d) => d.date >= f.date && d.animalIds.includes(a.id))
@@ -156,7 +161,7 @@ export function flaggedAnimals(
 export function famachaRecheck(animals: Animal[], famacha: Famacha[], now: ISODate) {
   const last = lastFamacha(famacha)
   return animals.filter((a) => {
-    if (!isPresent(a)) return false
+    if (!isPresent(a) || isCattle(a.species)) return false
     const f = last.get(a.id)
     if (!f || f.score < 3) return false
     const days = daysBetween(f.date, now)
@@ -172,7 +177,7 @@ export function famachaDue(animals: Animal[], famacha: Famacha[], now: ISODate) 
   const last = lastFamacha(famacha)
   const out: Array<{ animal: Animal; days?: number }> = []
   for (const a of animals) {
-    if (!isPresent(a)) continue
+    if (!isPresent(a) || isCattle(a.species)) continue
     const age = ageDays(a, now)
     if (age !== undefined && age < 30) continue
     const f = last.get(a.id)

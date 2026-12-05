@@ -9,6 +9,9 @@ import { computeAlerts } from '../logic/alerts'
 import { alertText } from '../logic/alertText'
 import { headcount, herdOverTime, last12Months } from '../logic/stats'
 import { today } from '../lib/dates'
+import { fmtNum, fmtPKR, speciesIcon } from '../lib/format'
+import { SPECIES, isCattle } from '../db/types'
+import { balance, cowsInMilk, milkByDay } from '../logic/dairy'
 import logo from '../assets/logo.png'
 
 const AGE_COLORS = ['#86b6ef', '#3987e5', '#1c5cab', '#c3c2b7'] // sequential blue (young → adult), grey = unknown
@@ -29,7 +32,13 @@ export function Home() {
   const y = useMemo(() => last12Months(data, now), [data, now])
   const growth = useMemo(() => herdOverTime(data.animals, 24, now), [data, now])
   const months = growth.map((g) => g.month)
-  const hasGrowth = growth.some((g) => g.goat || g.sheep)
+  const hasGrowth = growth.some((g) => g.goat || g.sheep || g.cow || g.buffalo)
+  // Show goats and sheep always; cows and buffalo once the farm has any.
+  const shownSpecies = SPECIES.filter((s) => !isCattle(s) || data.animals.some((a) => a.species === s))
+  const hasCattle = shownSpecies.some(isCattle)
+  const milkToday = useMemo(() => milkByDay(data.milk).get(now) ?? 0, [data.milk, now])
+  const inMilk = useMemo(() => cowsInMilk(data).length, [data])
+  const owed = useMemo(() => data.customers.reduce((s, c) => s + Math.max(0, balance(c.id, data)), 0), [data])
 
   return (
     <div className="page">
@@ -61,9 +70,9 @@ export function Home() {
             <span className="muted">{t('dash_total')}</span>
           </div>
           <div className="stat-grid">
-            {(['goat', 'sheep'] as const).map((s) => (
+            {shownSpecies.map((s) => (
               <Link to={`/animals?species=${s}`} key={s} className="stat">
-                <span className="stat-label">{s === 'goat' ? '🐐 ' + t('goats') : '🐑 ' + t('sheep_pl')}</span>
+                <span className="stat-label">{speciesIcon(s)} {t(`${s}_pl`)}</span>
                 <span className="stat-value">{hc.bySpecies[s].total}</span>
                 <span className="muted small">
                   ♀ {hc.bySpecies[s].F} · ♂ {hc.bySpecies[s].M}
@@ -88,6 +97,17 @@ export function Home() {
           </ul>
         </Card>
 
+        {hasCattle && (
+          <Link to="/dairy" className="card dairy-card">
+            <h2 className="card-title">🐄 {t('dairy')}</h2>
+            <div className="stat-grid three">
+              <div className="stat"><span className="stat-label">{t('milk_today')}</span><span className="stat-value small-val">{fmtNum(milkToday)} L</span></div>
+              <div className="stat"><span className="stat-label">{t('in_milk')}</span><span className="stat-value small-val">{inMilk}</span></div>
+              <div className="stat"><span className="stat-label">{t('owed_by_customers')}</span><span className="stat-value small-val">{fmtPKR(owed)}</span></div>
+            </div>
+          </Link>
+        )}
+
         <Card title={t('dash_12m')}>
           <div className="stat-grid three">
             <div className="stat">
@@ -111,8 +131,7 @@ export function Home() {
           <Card title={t('dash_growth')}>
             <LineChart
               series={[
-                { label: t('goats'), color: SERIES[0], lines: [{ label: t('goats'), points: growth.map((g, i) => ({ x: i, y: g.goat })) }] },
-                { label: t('sheep_pl'), color: SERIES[1], lines: [{ label: t('sheep_pl'), points: growth.map((g, i) => ({ x: i, y: g.sheep })) }] },
+                ...shownSpecies.map((s, i) => ({ label: t(`${s}_pl`), color: SERIES[i], lines: [{ label: t(`${s}_pl`), points: growth.map((g, j) => ({ x: j, y: g[s] })) }] })),
               ]}
               fmtX={(x) => monthLabel(Math.round(x), months)}
               fmtY={(v) => String(Math.round(v))}

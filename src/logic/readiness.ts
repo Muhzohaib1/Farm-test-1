@@ -1,4 +1,4 @@
-import type { Animal, ISODate } from '../db/types'
+import { isCattle, type Animal, type ISODate, type Species } from '../db/types'
 import { daysBetween } from '../lib/dates'
 import { openPregnancies } from './breeding'
 import { ageDays, type FarmData } from './data'
@@ -6,8 +6,23 @@ import { ageDays, type FarmData } from './data'
 /** Females can be bred from about 10 months, or once they reach a good weight. */
 export const BREED_AGE_DAYS = 304
 export const BREED_WEIGHT_KG = { dumba: 30, other: 25 }
-/** Rest after giving birth before breeding again. */
+/** Rest after giving birth before breeding again (goats and sheep). */
 export const REST_AFTER_BIRTH_DAYS = 90
+/** Cows and buffalo: ready for AI again about 60 days after calving. */
+export const REST_AFTER_CALVING_DAYS = 60
+/** Heifers: first AI at about 15 months / 250 kg (cows), 24 months / 300 kg (buffalo). */
+export const HEIFER_BREED: Record<'cow' | 'buffalo', { ageDays: number; kg: number }> = {
+  cow: { ageDays: 456, kg: 250 },
+  buffalo: { ageDays: 730, kg: 300 },
+}
+/** Bull calves ready for sale (e.g. Qurbani) at about 18 months or 250 kg. */
+export const CATTLE_SELL = { ageDays: 548, kg: 250 }
+
+function breedTarget(a: Pick<Animal, 'species' | 'breed'>): { ageDays: number; kg: number } {
+  if (a.species === 'cow' || a.species === 'buffalo') return HEIFER_BREED[a.species]
+  return { ageDays: BREED_AGE_DAYS, kg: a.breed === 'dumba' ? BREED_WEIGHT_KG.dumba : BREED_WEIGHT_KG.other }
+}
+const restDays = (s: Species) => (isCattle(s) ? REST_AFTER_CALVING_DAYS : REST_AFTER_BIRTH_DAYS)
 
 /** Males ready for sale at 35 kg or 12 months. */
 export const SELL_WEIGHT_KG = 35
@@ -35,13 +50,14 @@ export function readyForBreeding(data: FarmData, now: ISODate): Animal[] {
   const kg = latestWeights(data)
   return data.animals.filter((a) => {
     if (a.sex !== 'F' || a.status !== 'on_farm' || pregnant.has(a.id)) return false
-    const lastBirth = data.births.filter((b) => b.motherId === a.id).reduce<ISODate | undefined>((m, b) => (!m || b.date > m ? b.date : m), undefined)
-    if (lastBirth && daysBetween(lastBirth, now) < REST_AFTER_BIRTH_DAYS) return false
+    const births = data.births.filter((b) => b.motherId === a.id).map((b) => b.date)
+    const lastBirth = births.reduce<ISODate | undefined>((m, d) => (!m || d > m ? d : m), a.lastCalved)
+    if (lastBirth && daysBetween(lastBirth, now) < restDays(a.species)) return false
     if (lastBirth) return true // has given birth before: an adult
     const age = ageDays(a, now)
     const w = kg.get(a.id)
-    const target = a.breed === 'dumba' ? BREED_WEIGHT_KG.dumba : BREED_WEIGHT_KG.other
-    return age === undefined || age >= BREED_AGE_DAYS || (w !== undefined && w >= target)
+    const target = breedTarget(a)
+    return age === undefined || age >= target.ageDays || (w !== undefined && w >= target.kg)
   })
 }
 
@@ -53,7 +69,8 @@ export function readyToSell(data: FarmData, now: ISODate): Animal[] {
     if (data.matings.some((m) => m.maleId === a.id)) return false // used for breeding
     const age = ageDays(a, now)
     const w = kg.get(a.id)
-    return (w !== undefined && w >= SELL_WEIGHT_KG) || (age !== undefined && age >= SELL_AGE_DAYS)
+    const target = isCattle(a.species) ? CATTLE_SELL : { ageDays: SELL_AGE_DAYS, kg: SELL_WEIGHT_KG }
+    return (w !== undefined && w >= target.kg) || (age !== undefined && age >= target.ageDays)
   })
 }
 

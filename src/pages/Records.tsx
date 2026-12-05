@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { AnimalPicker, Btn, Choice, DateField, Field, HerdPicker, NumIn, Page, Req, TextArea, TextIn, toast, toNum } from '../components/ui'
 import { useFarm, usePhoto } from '../data'
 import { add, batch, tbl, update, uuid } from '../db/db'
-import { CAPITAL_CATEGORIES, DEATH_CAUSES, RUNNING_CATEGORIES, SALE_REASONS, expenseKind, type DeathCause, type ExpenseCategory, type ExpenseKind, type SaleReason } from '../db/types'
+import { CAPITAL_CATEGORIES, DEATH_CAUSES, RUNNING_CATEGORIES, SALE_REASONS, expenseKind, isCattle, type DeathCause, type ExpenseCategory, type ExpenseKind, type SaleReason, type Section } from '../db/types'
 import { useI18n } from '../i18n'
 import { today } from '../lib/dates'
 import { fmtAge } from '../lib/format'
@@ -203,6 +203,9 @@ export function ExpenseForm() {
   const kindParam = useParam('kind')
   const [kind, setKind] = useState<ExpenseKind>(editing ? expenseKind(editing.category) : kindParam === 'capital' ? 'capital' : 'running')
   const [category, setCategory] = useState<ExpenseCategory | undefined>(editing?.category)
+  const farm = useFarm()
+  const hasDairy = farm.animals.some((a) => isCattle(a.species))
+  const [section, setSection] = useState<Section | undefined>(editing ? editing.section ?? 'small' : hasDairy ? undefined : 'small')
   const [amount, setAmount] = useState(editing?.amount?.toString() ?? '')
   const [date, setDate] = useState(editing?.date ?? today())
   const [note, setNote] = useState(editing?.note ?? '')
@@ -211,7 +214,7 @@ export function ExpenseForm() {
   const [busy, setBusy] = useState(false)
   const shown = photo === undefined ? existingPhoto : photo ?? undefined
 
-  const missing = [!category && t('category'), !toNum(amount) && t('amount'), !date && t('date')].filter((x): x is string => !!x)
+  const missing = [!section && t('business'), !category && t('category'), !toNum(amount) && t('amount'), !date && t('date')].filter((x): x is string => !!x)
 
   const onPhoto = async (f?: File) => {
     if (!f) return
@@ -229,7 +232,7 @@ export function ExpenseForm() {
       batch(async () => {
         const id = editing?.id ?? uuid()
         const hasPhoto = photo === undefined ? !!editing?.hasPhoto : !!photo
-        const rec = { category: category!, amount: toNum(amount)!, date, note: note || undefined, hasPhoto }
+        const rec = { category: category!, amount: toNum(amount)!, date, note: note || undefined, hasPhoto, section: section ?? 'small' }
         if (editing) await update('expenses', id, rec)
         else await add('expenses', { id, ...rec })
         if (photo) {
@@ -243,6 +246,16 @@ export function ExpenseForm() {
 
   return (
     <Page title={t('expense')}>
+      {hasDairy && (
+        <Field label={<Req>{t('business')}</Req>}>
+          <Choice
+            value={section}
+            onChange={setSection}
+            cols={3}
+            options={(['dairy', 'small', 'shared'] as const).map((x) => ({ value: x, label: t(`sec_${x}`) }))}
+          />
+        </Field>
+      )}
       <Field label={<Req>{t('expense_type')}</Req>}>
         <Choice
           value={kind}

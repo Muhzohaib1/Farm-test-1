@@ -3,14 +3,15 @@ import { Link, useNavigate } from 'react-router-dom'
 import { AnimalBadge, AnimalPicker, Btn, Card, Choice, DateField, Empty, Field, HerdPicker, NumIn, Page, Req, TextArea, TextIn, Toggle, Warning, toast, toNum } from '../components/ui'
 import { useFarm } from '../data'
 import { add, remove, update } from '../db/db'
-import { DRUG_GROUPS, type Animal, type DrugGroup, type Famacha, type Species, type VaccineType } from '../db/types'
-import { useI18n, type Key } from '../i18n'
+import { DRUG_GROUPS, isCattle, type Animal, type DrugGroup, type Famacha, type MastitisResult, type VaccineSpecies, type VaccineType } from '../db/types'
+import { useI18n, type Key, type T } from '../i18n'
 import { ageDays } from '../logic/data'
 import { appliesTo, famachaAdvice, famachaRecheck, flaggedAnimals, lastFamacha, lastGroup, repeatedGroup, riskReason } from '../logic/health'
 import { addDays, fmtDate, today } from '../lib/dates'
 import { fmtPKR } from '../lib/format'
 import { compareTags } from '../lib/tags'
 import { FormActions, useEditing, useHerdOn, useParam, usePresent, useSaved } from './common'
+import { HEAT_CYCLE_DAYS, cowsInMilk } from '../logic/dairy'
 
 export function Health() {
   const { t } = useI18n()
@@ -19,6 +20,9 @@ export function Health() {
   const tiles = [
     { to: '/health/deworm', icon: '💊', label: t('rec_deworm') },
     { to: '/health/famacha', icon: '👁️', label: t('famacha_round') },
+    { to: '/health/mastitis', icon: '🥛', label: t('rec_mastitis') },
+    { to: '/health/ticks', icon: '🕷️', label: t('rec_ticks') },
+    { to: '/health/heat', icon: '🔥', label: t('rec_heat') },
     { to: '/health/vaccinate', icon: '💉', label: t('rec_vaccine') },
     { to: '/health/treatment', icon: '🩺', label: t('rec_illness') },
     { to: '/quarantine', icon: '🚧', label: t('quarantine') },
@@ -195,7 +199,7 @@ export function FamachaRound() {
   const queue = useMemo(
     () =>
       (recheckOnly ? famachaRecheck(data.animals, data.famacha, now) : present)
-        .filter((a) => (single ? a.id === single : (ageDays(a, now) ?? 999) >= 30))
+        .filter((a) => !isCattle(a.species) && (single ? a.id === single : (ageDays(a, now) ?? 999) >= 30))
         .sort((a, b) => compareTags(a.tag, b.tag)),
     [], // order stays fixed for the whole round
   )
@@ -333,7 +337,7 @@ export function VaccinationForm() {
 function VaccineTypeEditor({ v, onDone }: { v?: VaccineType; onDone: () => void }) {
   const { t } = useI18n()
   const [name, setName] = useState(v?.name ?? '')
-  const [species, setSpecies] = useState<Species | 'both'>(v?.species ?? 'both')
+  const [species, setSpecies] = useState<VaccineSpecies>(v?.species ?? 'both')
   const [interval, setInterval] = useState(String(v?.intervalDays ?? 365))
   const [minAge, setMinAge] = useState(String(v?.minAgeDays ?? 90))
   const save = async () => {
@@ -347,7 +351,12 @@ function VaccineTypeEditor({ v, onDone }: { v?: VaccineType; onDone: () => void 
     <Card title={v ? v.name : t('add_vaccine_type')}>
       <Field label={t('vaccine')}><TextIn value={name} onChange={setName} /></Field>
       <Field label={t('applies_to')}>
-        <Choice value={species} onChange={setSpecies} cols={3} options={[{ value: 'both', label: t('both') }, { value: 'goat', label: t('goat') }, { value: 'sheep', label: t('sheep') }]} />
+        <Choice
+          value={species}
+          onChange={setSpecies}
+          cols={2}
+          options={(['both', 'cattle', 'goat', 'sheep', 'cow', 'buffalo'] as const).map((x) => ({ value: x, label: vaccineSpeciesLabel(t, x) }))}
+        />
       </Field>
       <Field label={t('interval_days')}>
         <Choice value={interval} onChange={setInterval} cols={3} options={['182', '365'].map((d) => ({ value: d, label: t('days', { n: d }) }))} />
@@ -379,7 +388,7 @@ export function VaccineTypes() {
             <span className="grow">
               <b>{v.name}</b>
               <span className="sub">
-                {v.species === 'both' ? t('both') : t(v.species)} · {t('every_n_days', { n: v.intervalDays })}
+                {vaccineSpeciesLabel(t, v.species)} · {v.intervalDays ? t('every_n_days', { n: v.intervalDays }) : t('once_only')}
                 {v.note === 'before_monsoon' ? ` · 🌧️ ${t('before_monsoon')}` : ''}
               </span>
             </span>
@@ -443,3 +452,121 @@ export function TreatmentForm() {
   )
 }
 
+
+export function vaccineSpeciesLabel(t: T, s: VaccineSpecies): string {
+  return s === 'both' ? t('goats_and_sheep') : s === 'cattle' ? t('cows_and_buffalo') : t(s)
+}
+
+/** Mastitis (udder) test for cows in milk, e.g. the CMT paddle test. */
+export function MastitisForm() {
+  const { t } = useI18n()
+  const data = useFarm()
+  const editing = useEditing('mastitis')
+  const saved = useSaved()
+  const animalParam = useParam('animal')
+  const milking = cowsInMilk(data)
+  const [animalId, setAnimalId] = useState(editing?.animalId ?? animalParam)
+  const [date, setDate] = useState(editing?.date ?? today())
+  const [result, setResult] = useState<MastitisResult | undefined>(editing?.result)
+  const [notes, setNotes] = useState(editing?.notes ?? '')
+  const save = () =>
+    saved(async () => {
+      const rec = { animalId: animalId!, date, result: result!, notes: notes || undefined }
+      if (editing) await update('mastitis', editing.id, rec)
+      else await add('mastitis', rec)
+    })
+  return (
+    <Page title={t('mastitis_test')}>
+      <p className="muted small">{t('mastitis_help')}</p>
+      <AnimalPicker label={<Req>{t('select_animal')}</Req>} animals={editing ? data.animals : milking} value={animalId} onChange={setAnimalId} />
+      <DateField label={<Req>{t('date')}</Req>} value={date} onChange={setDate} max={today()} />
+      <Field label={<Req>{t('result')}</Req>}>
+        <Choice
+          value={result}
+          onChange={setResult}
+          cols={3}
+          options={(['negative', 'trace', 'positive'] as const).map((r) => ({ value: r, label: t(`mastitis_${r}`) }))}
+        />
+      </Field>
+      {result === 'positive' && <Warning>{t('mastitis_positive_advice')}</Warning>}
+      {result === 'trace' && <Warning level="amber">{t('mastitis_trace_advice')}</Warning>}
+      <Field label={t('notes')}><TextArea value={notes} onChange={setNotes} /></Field>
+      <FormActions onSave={save} missing={[!animalId && t('select_animal'), !result && t('result')].filter((x): x is string => !!x)} editing={editing} table="mastitis" />
+    </Page>
+  )
+}
+
+/** Spraying or pour-on against ticks, mainly for cows and buffalo. */
+export function TickSprayForm() {
+  const { t } = useI18n()
+  const data = useFarm()
+  const editing = useEditing('tickSprays')
+  const saved = useSaved()
+  const [date, setDate] = useState(editing?.date ?? today())
+  const herd = useHerdOn(date)
+  const cattle = herd.filter((a) => isCattle(a.species))
+  const [product, setProduct] = useState(editing?.product ?? '')
+  const [whole, setWhole] = useState(editing?.wholeHerd ?? true)
+  const [ids, setIds] = useState<string[]>(editing?.animalIds ?? [])
+  const [cost, setCost] = useState(editing?.cost?.toString() ?? '')
+  const animalIds = whole ? cattle.map((a) => a.id) : ids
+  const products = Array.from(new Set(data.tickSprays.map((x) => x.product))).slice(0, 6)
+  const save = () =>
+    saved(async () => {
+      const rec = { date, product: product.trim(), wholeHerd: whole, animalIds, cost: toNum(cost) }
+      if (editing) await update('tickSprays', editing.id, rec)
+      else await add('tickSprays', rec)
+    })
+  return (
+    <Page title={t('tick_spray')}>
+      <DateField label={<Req>{t('date')}</Req>} value={date} onChange={setDate} max={today()} />
+      <Field label={<Req>{t('product')}</Req>}>
+        <TextIn value={product} onChange={setProduct} />
+        {products.length > 0 && (
+          <div className="chips">
+            {products.map((p) => (
+              <button type="button" key={p} className={`chip${p === product ? ' on' : ''}`} onClick={() => setProduct(p)}>{p}</button>
+            ))}
+          </div>
+        )}
+      </Field>
+      <HerdPicker animals={whole ? cattle : herd} whole={whole} onWhole={setWhole} selected={ids} onSelected={setIds} />
+      <Field label={`${t('cost')} (${t('optional')})`}><NumIn value={cost} onChange={setCost} /></Field>
+      <p className="muted small">{t('tick_help')}</p>
+      <FormActions onSave={save} missing={[!product.trim() && t('product'), !animalIds.length && t('select_animals')].filter((x): x is string => !!x)} editing={editing} table="tickSprays" />
+    </Page>
+  )
+}
+
+/** Cow or buffalo seen on heat: the app expects the next one 21 days later. */
+export function HeatForm() {
+  const { t } = useI18n()
+  const data = useFarm()
+  const nav = useNavigate()
+  const editing = useEditing('heats')
+  const animalParam = useParam('animal')
+  const females = usePresent().filter((a) => isCattle(a.species) && a.sex === 'F')
+  const [animalId, setAnimalId] = useState(editing?.animalId ?? animalParam)
+  const [date, setDate] = useState(editing?.date ?? today())
+  const [notes, setNotes] = useState(editing?.notes ?? '')
+  const save = (thenAI: boolean) => async () => {
+    const rec = { animalId: animalId!, date, notes: notes || undefined }
+    if (editing) await update('heats', editing.id, rec)
+    else await add('heats', rec)
+    toast(t('saved'))
+    if (thenAI) nav(`/breeding/mating?female=${animalId}`, { replace: true })
+    else nav(-1)
+  }
+  const missing = [!animalId && t('select_animal')].filter((x): x is string => !!x)
+  return (
+    <Page title={t('heat')}>
+      <p className="muted small">{t('heat_help')}</p>
+      <AnimalPicker label={<Req>{t('select_animal')}</Req>} animals={editing ? data.animals : females} value={animalId} onChange={setAnimalId} />
+      <DateField label={<Req>{t('date')}</Req>} value={date} onChange={setDate} max={today()} />
+      <div className="info-box">🔥 {t('next_heat_expected', { d: fmtDate(addDays(date, HEAT_CYCLE_DAYS)) })}</div>
+      <Field label={t('notes')}><TextArea value={notes} onChange={setNotes} /></Field>
+      <FormActions onSave={save(false)} missing={missing} editing={editing} table="heats" />
+      {!editing && <Btn kind="secondary" disabled={missing.length > 0} onClick={save(true)}>💉 {t('heat_then_ai')}</Btn>}
+    </Page>
+  )
+}

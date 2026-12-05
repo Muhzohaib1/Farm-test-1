@@ -21,7 +21,8 @@ export function fmtAge(t: T, dob: string | undefined, on: string): string {
   return t('years_old', { n: fmtNum(d / 365.25) })
 }
 
-export const speciesIcon = (s: Animal['species']) => (s === 'goat' ? '🐐' : '🐑')
+const ICONS: Record<Animal['species'], string> = { goat: '🐐', sheep: '🐑', cow: '🐄', buffalo: '🐃' }
+export const speciesIcon = (s: Animal['species']) => ICONS[s]
 export const sexIcon = (s: Animal['sex']) => (s === 'F' ? '♀' : '♂')
 
 /** Doe / Buck / Ewe / Ram */

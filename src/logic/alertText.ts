@@ -8,5 +8,6 @@ export function alertText(t: T, a: Alert): string {
   if (a.kind === 'dewormer_repeat') p.group = t(`group_short_${p.group}` as Key)
   let s = t(`al_${a.kind}` as Key, p)
   if (a.kind === 'famacha_due' && Number(p.days) >= 0) s += ` — ${t('al_famacha_days', p)}`
+  if (a.kind === 'tick_due' && Number(p.days) >= 0) s += ` — ${t('al_tick_days', p)}`
   return s
 }

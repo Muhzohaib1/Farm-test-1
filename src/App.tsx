@@ -12,12 +12,13 @@ import { Animals } from './pages/Animals'
 import { Lock, Setup } from './pages/Auth'
 import { BirthForm, Breeding, MatingForm } from './pages/Breeding'
 import { Growth } from './pages/Growth'
-import { DewormForm, FamachaRound, Health, TreatmentForm, VaccinationForm, VaccineTypes } from './pages/Health'
+import { DewormForm, FamachaRound, HeatForm, Health, MastitisForm, TickSprayForm, TreatmentForm, VaccinationForm, VaccineTypes } from './pages/Health'
 import { Home } from './pages/Home'
 import { Money } from './pages/Money'
 import { ExportPage, More, SettingsPage } from './pages/More'
 import { Quarantine } from './pages/Quarantine'
 import { DeathForm, ExpenseForm, SaleForm, ShearingForm, WeightForm } from './pages/Records'
+import { CustomerDetail, CustomerForm, Customers, Dairy, Deliveries, DryOffForm, MilkRound, PaymentForm } from './pages/Dairy'
 import { startSync } from './sync/sync'
 
 function BottomNav() {
@@ -82,6 +83,18 @@ function Shell() {
           <Route path="/health/vaccinate" element={<VaccinationForm />} />
           <Route path="/health/vaccines" element={<VaccineTypes />} />
           <Route path="/health/treatment" element={<TreatmentForm />} />
+          <Route path="/health/mastitis" element={<MastitisForm />} />
+          <Route path="/health/ticks" element={<TickSprayForm />} />
+          <Route path="/health/heat" element={<HeatForm />} />
+          <Route path="/dairy" element={<Dairy />} />
+          <Route path="/milk" element={<MilkRound />} />
+          <Route path="/dryoff" element={<DryOffForm />} />
+          <Route path="/customers" element={<Customers />} />
+          <Route path="/customer/new" element={<CustomerForm />} />
+          <Route path="/customer/:id" element={<CustomerDetail />} />
+          <Route path="/customer/:id/edit" element={<CustomerForm />} />
+          <Route path="/deliveries" element={<Deliveries />} />
+          <Route path="/payment" element={<PaymentForm />} />
           <Route path="/death" element={<DeathForm />} />
           <Route path="/quarantine" element={<Quarantine />} />
           <Route path="/weight" element={<WeightForm />} />

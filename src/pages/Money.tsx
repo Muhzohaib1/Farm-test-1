@@ -5,7 +5,9 @@ import { ColumnChart, LOSS, SERIES } from '../components/charts'
 import { Card, Empty, Page } from '../components/ui'
 import { useFarm } from '../data'
 import { useI18n, type Key } from '../i18n'
-import { investmentRecovery, ledger, monthly, summarise, type MoneyGroup } from '../logic/finance'
+import { forSection, investmentRecovery, ledger, monthly, summarise, type MoneyGroup } from '../logic/finance'
+import { balance } from '../logic/dairy'
+import { isCattle, type Section } from '../db/types'
 import { expenseKind, EXPENSE_CATEGORIES, type ExpenseCategory } from '../db/types'
 import { fmtDate, today } from '../lib/dates'
 import { fmtPKR } from '../lib/format'
@@ -18,7 +20,7 @@ function compact(n: number) {
 
 const GROUPS: MoneyGroup[] = ['income', 'running', 'livestock', 'capital']
 function groupOf(c: string): MoneyGroup {
-  if (c === 'sales' || c === 'wool') return 'income'
+  if (c === 'sales' || c === 'wool' || c === 'milk') return 'income'
   if (c === 'animals') return 'livestock'
   return (EXPENSE_CATEGORIES as readonly string[]).includes(c) ? expenseKind(c as ExpenseCategory) : 'running'
 }
@@ -27,7 +29,11 @@ export function Money() {
   const { t } = useI18n()
   const data = useFarm()
   const { isOwner } = useRole()
-  const entries = useMemo(() => ledger(data), [data])
+  const all = useMemo(() => ledger(data), [data])
+  const hasDairy = data.animals.some((a) => isCattle(a.species)) || data.customers.length > 0
+  const [section, setSection] = useState<Section | 'all'>('all')
+  const entries = useMemo(() => forSection(all, section), [all, section])
+  const owed = data.customers.reduce((s, c) => s + Math.max(0, balance(c.id, data)), 0)
   const thisYear = today().slice(0, 4)
   const years = Array.from(new Set([thisYear, ...entries.map((e) => e.date.slice(0, 4))])).sort().reverse()
   const [year, setYear] = useState(thisYear)
@@ -54,6 +60,14 @@ export function Money() {
 
       {isOwner ? (
         <>
+          {hasDairy && (
+            <div className="chips scroll">
+              {(['all', 'dairy', 'small'] as const).map((x) => (
+                <button key={x} className={`chip${section === x ? ' on' : ''}`} onClick={() => setSection(x)}>{t(`sec_${x}`)}</button>
+              ))}
+            </div>
+          )}
+          {section !== 'all' && <p className="muted small">{t('section_note')}</p>}
           <div className="chips scroll">
             {years.map((y) => (
               <button key={y} className={`chip${y === year ? ' on' : ''}`} onClick={() => { setYear(y); setMonth(null) }}>{y}</button>
@@ -69,6 +83,7 @@ export function Money() {
               </div>
             </div>
             <p className="muted small">{t('profit_note')}</p>
+            {section !== 'small' && owed > 0 && <div className="kv"><span className="muted">{t('owed_by_customers')}</span><b>{fmtPKR(owed)}</b></div>}
           </Card>
           {(sum.livestock > 0 || sum.capital > 0) && (
             <Card title={`${t('investments')} · ${month ? `${month.slice(5)}/${month.slice(0, 4)}` : year}`}>

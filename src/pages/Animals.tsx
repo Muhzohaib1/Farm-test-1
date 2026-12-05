@@ -7,9 +7,9 @@ import { malesToSeparate } from '../logic/alerts'
 import { readyForBreeding, readyToSell } from '../logic/readiness'
 import { isPresent } from '../logic/data'
 import { today } from '../lib/dates'
-import { fmtAge } from '../lib/format'
+import { fmtAge, speciesIcon } from '../lib/format'
 import { compareTags } from '../lib/tags'
-import type { Species } from '../db/types'
+import { SPECIES, isCattle, type Species } from '../db/types'
 
 type Filter = 'present' | 'gone' | 'separate' | 'breed' | 'sell'
 
@@ -56,8 +56,9 @@ export function Animals() {
           </button>
         ))}
         <button className={`chip${!species ? ' on' : ''}`} onClick={() => setParam('species')}>{t('all')}</button>
-        <button className={`chip${species === 'goat' ? ' on' : ''}`} onClick={() => setParam('species', 'goat')}>🐐 {t('goats')}</button>
-        <button className={`chip${species === 'sheep' ? ' on' : ''}`} onClick={() => setParam('species', 'sheep')}>🐑 {t('sheep_pl')}</button>
+        {SPECIES.filter((s) => !isCattle(s) || data.animals.some((a) => a.species === s)).map((s) => (
+          <button key={s} className={`chip${species === s ? ' on' : ''}`} onClick={() => setParam('species', s)}>{speciesIcon(s)} {t(`${s}_pl`)}</button>
+        ))}
       </div>
       <p className="muted small">{t('n_animals', { n: list.length })}</p>
       <div className="list">

@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { AnimalPicker, Choice, DateField, Field, NumIn, Page, Req, TextArea, TextIn, Toggle, toast, toNum } from '../components/ui'
+import { AnimalPicker, Choice, DateField, Field, NumIn, Page, Req, SpeciesChoice, TextArea, TextIn, Toggle, toast, toNum } from '../components/ui'
 import { useFarm, usePhoto } from '../data'
 import { add, batch, tbl, update } from '../db/db'
-import { BREEDS, type Animal, type AnimalStatus, type Breed, type Sex, type Source, type Species } from '../db/types'
+import { BREEDS_BY_SPECIES, isCattle, type Animal, type AnimalStatus, type Breed, type Sex, type Source, type Species } from '../db/types'
 import { useI18n } from '../i18n'
 import { daysBetween, today } from '../lib/dates'
 import { compressImage } from '../lib/image'
@@ -30,6 +30,8 @@ function ParentField({ label, sex, species, value, onChange }: { label: string; 
   )
 }
 
+type MilkStatus = 'milking' | 'dry' | 'heifer'
+
 export function AnimalForm() {
   const { t } = useI18n()
   const nav = useNavigate()
@@ -44,6 +46,19 @@ export function AnimalForm() {
   const [sex, setSex] = useState<Sex>(editing?.sex ?? 'F')
   const [source, setSource] = useState<Source>(editing?.source ?? (sp.get('source') === 'bought' ? 'bought' : 'born'))
   const [breed, setBreed] = useState<Breed>(editing?.breed ?? 'beetal')
+  const initialMilk: MilkStatus = editing?.dryDate && (!editing.lastCalved || editing.dryDate >= editing.lastCalved)
+    ? 'dry'
+    : editing?.lastCalved ? 'milking' : 'heifer'
+  const [milkStatus, setMilkStatus] = useState<MilkStatus>(initialMilk)
+  const [lastCalved, setLastCalved] = useState(editing?.lastCalved ?? '')
+  const [dryDate, setDryDate] = useState(editing?.dryDate ?? today())
+  const breeds = BREEDS_BY_SPECIES[species] as readonly Breed[]
+  const chooseSpecies = (s: Species) => {
+    setSpecies(s)
+    const list = BREEDS_BY_SPECIES[s] as readonly Breed[]
+    if (!list.includes(breed)) setBreed(list[0])
+  }
+  const cattleFemale = isCattle(species) && sex === 'F'
   const [tagInput, setTagInput] = useState(editing?.tag ?? '')
   const [dob, setDob] = useState(editing?.dob ?? '')
   const [dobApprox, setDobApprox] = useState(editing?.dobApprox ?? false)
@@ -60,7 +75,7 @@ export function AnimalForm() {
   const [busy, setBusy] = useState(false)
 
   // New animals: a newborn (born on farm, under ~6 months) gets a K/L year tag, others D-/B-.
-  const isYoung = source === 'born' && !!dob && daysBetween(dob, now) < 183
+  const isYoung = source === 'born' && !!dob && daysBetween(dob, now) < (isCattle(species) ? 365 : 183)
   const suggested = useMemo(
     () => nextTag(tagPrefix({ species, sex, newborn: isYoung, date: dob || now }), data.allAnimals),
     [species, sex, isYoung, dob, now, data.allAnimals],
@@ -80,6 +95,7 @@ export function AnimalForm() {
   const missing = [
     !tag && t('tag'),
     !dob && t('dob'),
+    cattleFemale && milkStatus !== 'heifer' && !lastCalved && t('last_calved'),
     source === 'bought' && !purchaseDate && t('purchase_date'),
     source === 'bought' && !toNum(price) && t('purchase_price'),
   ].filter((x): x is string => !!x)
@@ -103,6 +119,8 @@ export function AnimalForm() {
       hasPhoto: !!(photo || existingPhoto),
       notes: notes || undefined,
       separatedDate: editing?.separatedDate,
+      lastCalved: cattleFemale && milkStatus !== 'heifer' ? lastCalved || undefined : undefined,
+      dryDate: cattleFemale && milkStatus === 'dry' ? dryDate : undefined,
     }
     let animalId = editing?.id
     await batch(async () => {
@@ -124,7 +142,7 @@ export function AnimalForm() {
   return (
     <Page title={editing ? t('edit_animal') : t('add_animal')}>
       <Field label={t('species')}>
-        <Choice value={species} onChange={setSpecies} options={[{ value: 'goat', label: `🐐 ${t('goat')}` }, { value: 'sheep', label: `🐑 ${t('sheep')}` }]} />
+        <SpeciesChoice value={species} onChange={chooseSpecies} />
       </Field>
       <Field label={t('sex')}>
         <Choice
@@ -143,7 +161,7 @@ export function AnimalForm() {
         <TextIn value={tag} onChange={(v) => setTagInput(normTag(v))} />
       </Field>
       <Field label={t('breed')}>
-        <Choice value={breed} onChange={setBreed} cols={3} options={BREEDS.map((b) => ({ value: b, label: t(`breed_${b}`) }))} />
+        <Choice value={breed} onChange={setBreed} cols={isCattle(species) ? 2 : 3} options={breeds.map((b) => ({ value: b, label: t(`breed_${b}`) }))} />
       </Field>
       <DateField label={<Req>{t('dob')}</Req>} value={dob} onChange={setDob} max={now} />
       <Toggle checked={dobApprox} onChange={setDobApprox} label={t('dob_approx')} />
@@ -156,6 +174,21 @@ export function AnimalForm() {
             <NumIn value={price} onChange={setPrice} />
           </Field>
           {!editing && <p className="muted small">{t('quarantine_bought_note')}</p>}
+        </>
+      )}
+
+      {cattleFemale && (
+        <>
+          <Field label={t('milk_status')}>
+            <Choice
+              value={milkStatus}
+              onChange={setMilkStatus}
+              cols={3}
+              options={(['milking', 'dry', 'heifer'] as const).map((m) => ({ value: m, label: t(`milk_status_${m}`) }))}
+            />
+          </Field>
+          {milkStatus !== 'heifer' && <DateField label={<Req>{t('last_calved')}</Req>} value={lastCalved} onChange={setLastCalved} max={now} />}
+          {milkStatus === 'dry' && <DateField label={t('dried_off_on')} value={dryDate} onChange={setDryDate} max={now} />}
         </>
       )}
 

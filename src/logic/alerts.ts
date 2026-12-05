@@ -6,6 +6,8 @@ import { ageDays, isPresent, type FarmData } from './data'
 import { FAMACHA_DUE_DAYS, famachaDue, famachaRecheck, flaggedAnimals, repeatedGroup, riskReason, vaccinesDue } from './health'
 import { quarantineState } from './quarantine'
 import { eidSoon, readyForBreeding, readyToSell } from './readiness'
+import { billsDue, dryOffDue, heatWatch, lowYield, mastitisDue, pregChecksDue, tickSprayDue } from './dairy'
+import { isCattle } from '../db/types'
 
 export type Level = 'red' | 'amber' | 'green'
 
@@ -32,6 +34,13 @@ export interface Alert {
     | 'ready_breed'
     | 'ready_sell'
     | 'eid_sell'
+    | 'heat_watch'
+    | 'preg_check'
+    | 'dry_off'
+    | 'mastitis_due'
+    | 'tick_due'
+    | 'low_milk'
+    | 'bills_due'
   params: Record<string, string | number>
   tags?: string[]
   link: string
@@ -135,7 +144,7 @@ export function computeAlerts(data: FarmData, now: ISODate): Alert[] {
 
   // Young males to separate from females (~4 months)
   const toSeparate = present.filter((a) => {
-    if (a.sex !== 'M' || a.separatedDate || a.breedingMale) return false
+    if (a.sex !== 'M' || a.separatedDate || a.breedingMale || isCattle(a.species)) return false
     const age = ageDays(a, now)
     return age !== undefined && age >= SEPARATE_FROM_DAYS && age <= SEPARATE_UNTIL_DAYS
   })
@@ -144,6 +153,32 @@ export function computeAlerts(data: FarmData, now: ISODate): Alert[] {
       id: 'separate', level: 'amber', kind: 'separate_males', params: { n: toSeparate.length },
       tags: tagsOf(toSeparate), link: '/animals?filter=separate',
     })
+  }
+
+  // Dairy: milk drops, heat, pregnancy checks, dry-off, mastitis, ticks, customer bills
+  const low = lowYield(data, now)
+  for (const l of low) {
+    out.push({ id: `low-${l.animal.id}`, level: 'red', kind: 'low_milk', params: { tag: l.animal.tag, pct: l.dropPct }, link: `/animal/${l.animal.id}` })
+  }
+  for (const p of pregChecksDue(data, now)) {
+    out.push({ id: `preg-${p.mating.id}`, level: 'amber', kind: 'preg_check', params: { tag: p.female.tag }, link: `/breeding/mating?id=${p.mating.id}` })
+  }
+  for (const p of dryOffDue(data, now)) {
+    out.push({ id: `dry-${p.female.id}`, level: 'amber', kind: 'dry_off', params: { tag: p.female.tag, days: p.daysToDue }, link: `/animal/${p.female.id}` })
+  }
+  const heats = heatWatch(data, now)
+  if (heats.length) {
+    out.push({ id: 'heat', level: 'amber', kind: 'heat_watch', params: { n: heats.length }, tags: tagsOf(heats.map((h) => h.animal)), link: '/dairy' })
+  }
+  const mast = mastitisDue(data, now)
+  if (mast.length) {
+    out.push({ id: 'mastitis', level: 'amber', kind: 'mastitis_due', params: { n: mast.length }, tags: tagsOf(mast), link: '/health/mastitis' })
+  }
+  const tick = tickSprayDue(data, now)
+  if (tick) out.push({ id: 'ticks', level: 'amber', kind: 'tick_due', params: { days: tick.days ?? -1 }, link: '/health/ticks' })
+  const bills = billsDue(data, now)
+  if (bills.length) {
+    out.push({ id: 'bills', level: 'amber', kind: 'bills_due', params: { n: bills.length }, tags: bills.map((c) => c.name), link: '/customers' })
   }
 
   // Females ready to be put with a male
@@ -182,7 +217,7 @@ export function computeAlerts(data: FarmData, now: ISODate): Alert[] {
 /** Male animals needing separation (used by the animal list filter). */
 export function malesToSeparate(data: FarmData, now: ISODate): Animal[] {
   return data.animals.filter((a) => {
-    if (!isPresent(a) || a.sex !== 'M' || a.separatedDate || a.breedingMale) return false
+    if (!isPresent(a) || a.sex !== 'M' || a.separatedDate || a.breedingMale || isCattle(a.species)) return false
     const age = ageDays(a, now)
     return age !== undefined && age >= SEPARATE_FROM_DAYS && age <= SEPARATE_UNTIL_DAYS
   })
