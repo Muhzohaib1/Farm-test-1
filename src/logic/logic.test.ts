@@ -313,17 +313,20 @@ describe('stats and money', () => {
     expect(s.byCategory.vet).toBe(1500)
     expect(summarise(ledger(data), '2026-06').profit).toBe(75000)
   })
-  it('keeps one-time investments out of profit and tracks how much is earned back', () => {
+  it('keeps land out of profit, counts buildings and machinery as costs, and tracks how much is earned back', () => {
     const data = farm({
       sales: [{ ...base(), animalId: 'x', date: '2026-06-10', price: 100000, reason: 'eid' }],
       expenses: [
         { ...base(), date: '2026-03-01', category: 'feed', amount: 20000 },
         { ...base(), date: '2026-03-05', category: 'building', amount: 300000 },
-        { ...base(), date: '2026-04-01', category: 'machinery', amount: 100000 },
+        { ...base(), date: '2026-04-01', category: 'machinery', amount: 10000 },
+        { ...base(), date: '2026-02-01', category: 'land', amount: 400000 },
       ],
     })
-    const s = summarise(ledger(data), '2026-03')
-    expect(s).toMatchObject({ running: 20000, capital: 300000, profit: -20000 })
-    expect(investmentRecovery(ledger(data))).toMatchObject({ invested: 400000, earned: 80000, pct: 20 })
+    expect(summarise(ledger(data), '2026-03')).toMatchObject({ running: 320000, capital: 0, profit: -320000 })
+    expect(summarise(ledger(data), '2026-04')).toMatchObject({ running: 10000, profit: -10000 })
+    expect(summarise(ledger(data), '2026-02')).toMatchObject({ running: 0, capital: 400000, profit: 0 })
+    // all time: 100,000 income − 330,000 costs = a loss, so nothing earned back yet
+    expect(investmentRecovery(ledger(data))).toMatchObject({ invested: 400000, earned: 0, pct: 0 })
   })
 })

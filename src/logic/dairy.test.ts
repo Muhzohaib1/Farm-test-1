@@ -5,7 +5,7 @@ import { addDays } from '../lib/dates'
 import { nextTag, tagPrefix } from '../lib/tags'
 import { computeAlerts } from './alerts'
 import { checkSemen, dueDate } from './breeding'
-import { billFor, balance, billsDue, calvingInterval, dryOffDue, heatWatch, isInMilk, lowYield, milkId, periodOf, pregChecksDue, waNumber } from './dairy'
+import { billFor, balance, billsDue, calvingInterval, dryOffDue, heatWatch, isInMilk, lowYield, milkId, milkReport, periodOf, pregChecksDue, presetRange, waNumber } from './dairy'
 import { buildData, type RawData } from './data'
 import { forSection, ledger, summarise } from './finance'
 import { appliesTo, famachaDue, vaccinesDue } from './health'
@@ -193,5 +193,33 @@ describe('dairy money', () => {
     expect(kinds).toContain('mastitis_due')
     expect(kinds).toContain('tick_due')
     expect(kinds).not.toContain('famacha_due')
+  })
+})
+
+describe('milk report', () => {
+  it('totals milk, sales and payments in a date range, by day, customer and cow', () => {
+    const a = cow({})
+    const b = cow({})
+    const ali: Customer = { ...base(), name: 'Ali', rate: 200, billing: 'weekly', active: true }
+    const data = farm({
+      animals: [a, b],
+      milk: [milk(a.id, 0, 10), milk(b.id, 0, 6), milk(a.id, 1, 8), milk(a.id, 40, 99)],
+      customers: [ali],
+      deliveries: [
+        { ...base(), customerId: ali.id, date: NOW, litres: 5, rate: 200 },
+        { ...base(), customerId: ali.id, date: addDays(NOW, -1), litres: 4, rate: 180 },
+      ],
+      payments: [{ ...base(), customerId: ali.id, date: NOW, amount: 1000 }],
+    })
+    const r = milkReport(data, addDays(NOW, -6), NOW)
+    expect(r).toMatchObject({ milked: 24, sold: 9, amount: 1720, paid: 1000, perDay: 12 })
+    expect(r.days.map((d) => [d.date, d.milked, d.sold])).toEqual([[NOW, 16, 5], [addDays(NOW, -1), 8, 4]])
+    expect(r.byCustomer).toEqual([{ id: ali.id, litres: 9, amount: 1720, paid: 1000 }])
+    expect(r.byCow[0]).toEqual({ id: a.id, litres: 18, days: 2 })
+  })
+
+  it('works out this/last week and month', () => {
+    expect(presetRange('this_week', '2026-12-05')).toEqual({ start: '2026-11-30', end: '2026-12-06' })
+    expect(presetRange('last_month', '2026-12-05')).toEqual({ start: '2026-11-01', end: '2026-11-30' })
   })
 })

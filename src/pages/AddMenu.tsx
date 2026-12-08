@@ -8,7 +8,7 @@ type Item = { to: string; icon: string; k: Key }
 
 const DAIRY: Item[] = [
   { to: '/milk', icon: '🥛', k: 'rec_milk' },
-  { to: '/deliveries', icon: '🚚', k: 'deliveries' },
+  { to: '/delivery', icon: '🚚', k: 'add_delivery' },
   { to: '/payment', icon: '💵', k: 'rec_payment' },
   { to: '/health/heat', icon: '🔥', k: 'rec_heat' },
   { to: '/breeding/mating', icon: '💉', k: 'rec_ai' },

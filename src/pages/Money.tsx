@@ -8,7 +8,7 @@ import { useI18n, type Key } from '../i18n'
 import { forSection, investmentRecovery, ledger, monthly, summarise, type MoneyGroup } from '../logic/finance'
 import { balance } from '../logic/dairy'
 import { isCattle, type Section } from '../db/types'
-import { expenseKind, EXPENSE_CATEGORIES, type ExpenseCategory } from '../db/types'
+import { CAPITAL_CATEGORIES, countsInProfit, expenseKind } from '../db/types'
 import { fmtDate, today } from '../lib/dates'
 import { fmtPKR } from '../lib/format'
 
@@ -18,11 +18,15 @@ function compact(n: number) {
   return (n < 0 ? '−' : '') + s
 }
 
-const GROUPS: MoneyGroup[] = ['income', 'running', 'livestock', 'capital']
-function groupOf(c: string): MoneyGroup {
+/** How categories are grouped on screen. 'big' = buildings, machinery and tools: costs, but listed on their own. */
+type ShownGroup = MoneyGroup | 'big'
+const GROUPS: ShownGroup[] = ['income', 'running', 'big', 'livestock', 'capital']
+const BIG = new Set<string>(CAPITAL_CATEGORIES.filter(countsInProfit))
+function groupOf(c: string): ShownGroup {
   if (c === 'sales' || c === 'wool' || c === 'milk') return 'income'
   if (c === 'animals') return 'livestock'
-  return (EXPENSE_CATEGORIES as readonly string[]).includes(c) ? expenseKind(c as ExpenseCategory) : 'running'
+  if (c === 'land') return 'capital'
+  return BIG.has(c) ? 'big' : 'running'
 }
 
 export function Money() {
@@ -89,7 +93,7 @@ export function Money() {
             <Card title={`${t('investments')} · ${month ? `${month.slice(5)}/${month.slice(0, 4)}` : year}`}>
               <div className="stat-grid">
                 <div className="stat"><span className="stat-label">🐑 {t('invest_animals')}</span><span className="stat-value small-val">{fmtPKR(sum.livestock)}</span></div>
-                <div className="stat"><span className="stat-label">🏗️ {t('invest_farm')}</span><span className="stat-value small-val">{fmtPKR(sum.capital)}</span></div>
+                <div className="stat"><span className="stat-label">🌾 {t('invest_farm')}</span><span className="stat-value small-val">{fmtPKR(sum.capital)}</span></div>
               </div>
             </Card>
           )}
@@ -136,7 +140,7 @@ export function Money() {
                     {rows.map(([c, v]) => (
                       <div key={c} className="cat-row">
                         <span>{t(`cat_${c}` as Key)}</span>
-                        <span className="cat-bar"><span style={{ width: `${(v / max) * 100}%`, background: g === 'income' ? SERIES[0] : g === 'running' ? '#c3c2b7' : '#86b6ef' }} /></span>
+                        <span className="cat-bar"><span style={{ width: `${(v / max) * 100}%`, background: g === 'income' ? SERIES[0] : g === 'running' || g === 'big' ? '#c3c2b7' : '#86b6ef' }} /></span>
                         <b className="num">{fmtPKR(v)}</b>
                       </div>
                     ))}

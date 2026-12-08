@@ -1,4 +1,4 @@
-import { expenseKind, sectionOf, type ExpenseCategory, type ISODate, type Section } from '../db/types'
+import { countsInProfit, sectionOf, type ExpenseCategory, type ISODate, type Section } from '../db/types'
 import type { FarmData } from './data'
 
 export type CostCategory = ExpenseCategory | 'animals'
@@ -8,7 +8,8 @@ export type IncomeCategory = 'sales' | 'wool' | 'milk'
  * income: animal sales and wool.
  * running: day-to-day costs (feed, medicine, wages, ...), taken off profit.
  * livestock: animals bought, an investment that earns through sales and births.
- * capital: one-time investment in land, buildings, machinery, ...
+ * capital: land, an investment kept out of monthly profit.
+ *   (Buildings, machinery and tools are 'running': a cost in the month they are paid.)
  */
 export type MoneyGroup = 'income' | 'running' | 'livestock' | 'capital'
 
@@ -45,7 +46,7 @@ export function ledger(data: FarmData): Entry[] {
     if (amount) e.push({ date: d.date, amount, group: 'income', category: 'milk', section: 'dairy', label: data.customers.find((c) => c.id === d.customerId)?.name ?? '' })
   }
   for (const x of data.expenses) {
-    e.push({ date: x.date, amount: x.amount, group: expenseKind(x.category), category: x.category, section: x.section ?? 'small', label: x.note ?? '' })
+    e.push({ date: x.date, amount: x.amount, group: countsInProfit(x.category) ? 'running' : 'capital', category: x.category, section: x.section ?? 'small', label: x.note ?? '' })
   }
   for (const t of data.treatments) {
     if (t.cost) e.push({ date: t.date, amount: t.cost, group: 'running', category: t.vetVisit ? 'vet' : 'medicine', section: sec(t.animalId), label: `${tag(t.animalId)} ${t.symptoms}` })

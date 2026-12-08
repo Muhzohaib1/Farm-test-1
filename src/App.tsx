@@ -13,12 +13,12 @@ import { Lock, Setup } from './pages/Auth'
 import { BirthForm, Breeding, MatingForm } from './pages/Breeding'
 import { Growth } from './pages/Growth'
 import { DewormForm, FamachaRound, HeatForm, Health, MastitisForm, TickSprayForm, TreatmentForm, VaccinationForm, VaccineTypes } from './pages/Health'
-import { Home } from './pages/Home'
+import { Home, Inbox } from './pages/Home'
 import { Money } from './pages/Money'
 import { ExportPage, More, SettingsPage } from './pages/More'
 import { Quarantine } from './pages/Quarantine'
 import { DeathForm, ExpenseForm, SaleForm, ShearingForm, WeightForm } from './pages/Records'
-import { CustomerDetail, CustomerForm, Customers, Dairy, Deliveries, DryOffForm, MilkRound, PaymentForm } from './pages/Dairy'
+import { CustomerDetail, CustomerForm, Customers, Dairy, Deliveries, DeliveryForm, DryOffForm, MilkReport, MilkRound, PaymentForm } from './pages/Dairy'
 import { startSync } from './sync/sync'
 
 function BottomNav() {
@@ -94,6 +94,9 @@ function Shell() {
           <Route path="/customer/:id" element={<CustomerDetail />} />
           <Route path="/customer/:id/edit" element={<CustomerForm />} />
           <Route path="/deliveries" element={<Deliveries />} />
+          <Route path="/delivery" element={<DeliveryForm />} />
+          <Route path="/milk/report" element={<MilkReport />} />
+          <Route path="/inbox" element={<Inbox />} />
           <Route path="/payment" element={<PaymentForm />} />
           <Route path="/death" element={<DeathForm />} />
           <Route path="/quarantine" element={<Quarantine />} />

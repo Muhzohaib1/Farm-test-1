@@ -71,5 +71,5 @@ export function digestMessage(alerts: Alert[], lang: Lang): { title: string; bod
   const t = (k: Parameters<typeof translate>[1], p?: Record<string, string | number>) => translate(lang, k, p)
   const lines = alerts.slice(0, MAX_LINES).map((a) => `• ${alertText(t, a)}`)
   if (alerts.length > MAX_LINES) lines.push(t('push_more', { n: alerts.length - MAX_LINES }))
-  return { title: t('push_title', { n: alerts.length }), body: lines.join('\n'), url: './#/' }
+  return { title: t('push_title', { n: alerts.length }), body: lines.join('\n'), url: './#/inbox' }
 }

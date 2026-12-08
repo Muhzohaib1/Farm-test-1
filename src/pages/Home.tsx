@@ -2,11 +2,13 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { SyncBadge } from '../components/SyncBadge'
 import { LineChart, SERIES, SplitBar } from '../components/charts'
-import { Card } from '../components/ui'
+import { Card, Page } from '../components/ui'
 import { useFarm } from '../data'
 import { useI18n } from '../i18n'
+import { useRole } from '../auth/role'
 import { computeAlerts } from '../logic/alerts'
 import { alertText } from '../logic/alertText'
+import { ledger, summarise } from '../logic/finance'
 import { headcount, herdOverTime, last12Months } from '../logic/stats'
 import { today } from '../lib/dates'
 import { fmtNum, fmtPKR, speciesIcon } from '../lib/format'
@@ -39,30 +41,30 @@ export function Home() {
   const milkToday = useMemo(() => milkByDay(data.milk).get(now) ?? 0, [data.milk, now])
   const inMilk = useMemo(() => cowsInMilk(data).length, [data])
   const owed = useMemo(() => data.customers.reduce((s, c) => s + Math.max(0, balance(c.id, data)), 0), [data])
+  const { isOwner } = useRole()
+  const money = useMemo(() => summarise(ledger(data), now.slice(0, 7)), [data, now])
 
   return (
     <div className="page">
       <header className="topbar home-top">
         <h1 className="brand"><img src={logo} alt="" /> {t('app_name')}</h1>
         <SyncBadge />
+        <InboxBell count={alerts.length} urgent={alerts.some((a) => a.level === 'red')} />
       </header>
       <main className="content">
-        <Card title={`${t('needs_attention')}${alerts.length ? ` (${alerts.length})` : ''}`}>
-          {alerts.length === 0 && <p className="all-good">✓ {t('all_good')}</p>}
-          <ul className="alerts">
-            {alerts.map((a) => (
-              <li key={a.id}>
-                <Link to={a.link} className={`alert alert-${a.level}`}>
-                  <span className="alert-dot" aria-hidden>{a.level === 'red' ? '●' : a.level === 'amber' ? '▲' : '○'}</span>
-                  <span>
-                    {alertText(t, a)}
-                    {a.tags && <span className="sub tag-list">{a.tags.slice(0, 12).join(', ')}{a.tags.length > 12 ? ' …' : ''}</span>}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        {isOwner && (
+          <Link to="/money" className="card month-card">
+            <h2 className="card-title">💰 {t('dash_money', { m: `${now.slice(5, 7)}/${now.slice(0, 4)}` })}</h2>
+            <div className="stat-grid three">
+              <div className="stat"><span className="stat-label">{t('income')}</span><span className="stat-value small-val">{fmtPKR(money.income)}</span></div>
+              <div className="stat"><span className="stat-label">{t('running_costs')}</span><span className="stat-value small-val">{fmtPKR(money.running)}</span></div>
+              <div className="stat">
+                <span className="stat-label">{money.profit >= 0 ? t('profit') : t('loss')}</span>
+                <span className={`stat-value small-val ${money.profit >= 0 ? 'pos' : 'neg'}`}>{money.profit >= 0 ? '▲' : '▼'} {fmtPKR(Math.abs(money.profit))}</span>
+              </div>
+            </div>
+          </Link>
+        )}
 
         <Card title={t('dash_herd')}>
           <div className="hero">
@@ -141,5 +143,42 @@ export function Home() {
         )}
       </main>
     </div>
+  )
+}
+
+function InboxBell({ count, urgent }: { count: number; urgent: boolean }) {
+  const { t } = useI18n()
+  return (
+    <Link to="/inbox" className="icon-btn bell" aria-label={`${t('inbox')} (${count})`}>
+      🔔
+      {count > 0 && <span className={`bell-count${urgent ? ' urgent' : ''}`}>{count > 99 ? '99+' : count}</span>}
+    </Link>
+  )
+}
+
+/** Everything that needs doing: the same list the daily phone reminder sends. */
+export function Inbox() {
+  const { t } = useI18n()
+  const data = useFarm()
+  const now = today()
+  const alerts = useMemo(() => computeAlerts(data, now), [data, now])
+  return (
+    <Page title={`🔔 ${t('inbox')}${alerts.length ? ` (${alerts.length})` : ''}`}>
+      {alerts.length === 0 && <p className="all-good">✓ {t('all_good')}</p>}
+      <ul className="alerts">
+        {alerts.map((a) => (
+          <li key={a.id}>
+            <Link to={a.link} className={`alert alert-${a.level}`}>
+              <span className="alert-dot" aria-hidden>{a.level === 'red' ? '●' : a.level === 'amber' ? '▲' : '○'}</span>
+              <span>
+                {alertText(t, a)}
+                {a.tags && <span className="sub tag-list">{a.tags.slice(0, 12).join(', ')}{a.tags.length > 12 ? ' …' : ''}</span>}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {alerts.length > 0 && <p className="muted small">{t('inbox_help')}</p>}
+    </Page>
   )
 }

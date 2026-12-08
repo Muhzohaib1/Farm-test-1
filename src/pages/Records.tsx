@@ -277,6 +277,7 @@ export function ExpenseForm() {
           options={(kind === 'capital' ? CAPITAL_CATEGORIES : RUNNING_CATEGORIES).map((c) => ({ value: c, label: t(`cat_${c}`) }))}
         />
       </Field>
+      {kind === 'capital' && <p className="muted small">📊 {t(category === 'land' ? 'land_note' : 'big_cost_note')}</p>}
       {kind === 'capital' && <p className="muted small">🐑 {t('animals_bought_note')}</p>}
       <Field label={<Req>{t('amount')}</Req>}><NumIn value={amount} onChange={setAmount} /></Field>
       <DateField label={<Req>{t('date')}</Req>} value={date} onChange={setDate} max={today()} />

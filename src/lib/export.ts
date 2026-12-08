@@ -99,7 +99,7 @@ export function buildSheets(data: FarmData): Sheet[] {
     {
       name: 'Expenses',
       headers: ['Date', 'Business', 'Type', 'Category', 'Amount (PKR)', 'Note', 'Invoice photo in app'],
-      rows: byDate(data.expenses).map((x) => [d(x.date), SECTION_NAME[x.section ?? 'small'], expenseKind(x.category) === 'capital' ? 'One-time investment' : 'Running cost', x.category, x.amount, x.note, x.hasPhoto ? 'yes' : '']),
+      rows: byDate(data.expenses).map((x) => [d(x.date), SECTION_NAME[x.section ?? 'small'], x.category === 'land' ? 'Investment (land)' : expenseKind(x.category) === 'capital' ? 'Big purchase (cost)' : 'Running cost', x.category, x.amount, x.note, x.hasPhoto ? 'yes' : '']),
     },
     {
       name: 'Milk',

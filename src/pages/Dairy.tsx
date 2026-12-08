@@ -4,12 +4,12 @@ import { LineChart, SERIES } from '../components/charts'
 import { AnimalBadge, Btn, Card, Choice, DateField, Empty, Field, NumIn, Page, Req, TextArea, TextIn, Toggle, toast, toNum } from '../components/ui'
 import { useFarm } from '../data'
 import { add, batch, remove, tbl, update } from '../db/db'
-import type { BillingCycle, Customer, TableName, Tables } from '../db/types'
+import type { BillingCycle, ISODate, TableName, Tables } from '../db/types'
 import { useI18n, type T } from '../i18n'
 import { openPregnancies } from '../logic/breeding'
 import {
   balance, billFor, cowsInMilk, dayTotal, deliveryId, dryOffDue, heatWatch, isInMilk, lastCalving, milkByDay, milkId, milkOf,
-  periodOf, pregChecksDue, previousPeriod, waNumber, type Bill,
+  milkReport, periodOf, pregChecksDue, presetRange, previousPeriod, waNumber, type Bill, type RangePreset,
 } from '../logic/dairy'
 import { addDays, daysBetween, fmtDate, today } from '../lib/dates'
 import { fmtNum, fmtPKR } from '../lib/format'
@@ -42,6 +42,8 @@ export function Dairy() {
   const dry = females.filter((a) => lastCalving(a, data) && !isInMilk(a, data)).length
   const owed = data.customers.reduce((s, c) => s + Math.max(0, balance(c.id, data)), 0)
   const delivered = data.deliveries.filter((d) => d.date === now).reduce((s, d) => s + d.litres, 0)
+  const week = useMemo(() => { const r = presetRange('this_week', now); return milkReport(data, r.start, r.end) }, [data, now])
+  const month = useMemo(() => { const r = presetRange('this_month', now); return milkReport(data, r.start, r.end) }, [data, now])
   const tasks = [
     ...heatWatch(data, now).map((h) => ({ key: `h${h.animal.id}`, text: `🔥 ${t('al_heat_one', { tag: h.animal.tag, d: fmtDate(h.expected) })}`, link: `/health/heat?animal=${h.animal.id}` })),
     ...pregChecksDue(data, now).map((p) => ({ key: `p${p.mating.id}`, text: `🩺 ${t('al_preg_check', { tag: p.female.tag })}`, link: `/breeding/mating?id=${p.mating.id}` })),
@@ -52,7 +54,7 @@ export function Dairy() {
     <Page title={`🐄 ${t('dairy')}`}>
       <div className="row-actions">
         <Link to="/milk" className="btn btn-primary">🥛 {t('rec_milk')}</Link>
-        <Link to="/deliveries" className="btn btn-secondary">🚚 {t('deliveries')}</Link>
+        <Link to="/delivery" className="btn btn-secondary">🚚 {t('add_delivery')}</Link>
       </div>
       <Card title={`${t('milk_today')} · ${fmtDate(now)}`}>
         <div className="hero">
@@ -64,6 +66,10 @@ export function Dairy() {
           <div className="stat"><span className="stat-label">{t('evening')}</span><span className="stat-value small-val">{litres(evening)}</span></div>
           <div className="stat"><span className="stat-label">{t('cows_milked')}</span><span className="stat-value small-val">{todays.filter((r) => dayTotal(r) > 0).length} / {milking.length}</span></div>
         </div>
+        <div className="stat-grid">
+          <div className="stat"><span className="stat-label">{t('this_week')}</span><span className="stat-value small-val">{litres(week.milked)}</span><span className="muted small">{t('sold')}: {litres(week.sold)}</span></div>
+          <div className="stat"><span className="stat-label">{t('this_month')}</span><span className="stat-value small-val">{litres(month.milked)}</span><span className="muted small">{t('sold')}: {litres(month.sold)}</span></div>
+        </div>
         {byDay.size > 0 && (
           <LineChart
             series={[{ label: t('litres'), color: SERIES[0], lines: [{ label: '', points: days.map((d, i) => ({ x: i, y: byDay.get(d) ?? 0 })) }] }]}
@@ -73,6 +79,7 @@ export function Dairy() {
             endLabels
           />
         )}
+        <Link to="/milk/report" className="btn btn-secondary btn-block">📊 {t('milk_report')}</Link>
       </Card>
 
       {tasks.length > 0 && (
@@ -115,7 +122,10 @@ export function Dairy() {
       <Card title={t('customers')}>
         <div className="kv"><span className="muted">{t('delivered_today')}</span><b>{litres(delivered)}</b></div>
         <div className="kv"><span className="muted">{t('owed_by_customers')}</span><b>{fmtPKR(owed)}</b></div>
-        <Link to="/customers" className="btn btn-secondary btn-block">👥 {t('customers')}</Link>
+        <div className="row-actions">
+          <Link to="/customers" className="btn btn-secondary">👥 {t('customers')}</Link>
+          <Link to="/deliveries" className="btn btn-secondary">🚚 {t('deliveries')}</Link>
+        </div>
       </Card>
     </Page>
   )
@@ -221,8 +231,12 @@ export function Customers() {
   return (
     <Page title={`👥 ${t('customers')}`} action={<Link to="/customer/new" className="icon-btn add" aria-label={t('add_customer')}>＋</Link>}>
       <div className="row-actions">
-        <Link to="/deliveries" className="btn btn-primary">🚚 {t('deliveries')}</Link>
+        <Link to="/delivery" className="btn btn-primary">🚚 {t('add_delivery')}</Link>
         <Link to="/payment" className="btn btn-secondary">💵 {t('rec_payment')}</Link>
+      </div>
+      <div className="row-actions">
+        <Link to="/deliveries" className="btn btn-secondary">📋 {t('deliveries')}</Link>
+        <Link to="/milk/report" className="btn btn-secondary">📊 {t('milk_report')}</Link>
       </div>
       {list.length ? (
         <div className="list">
@@ -300,20 +314,64 @@ export function billText(t: T, b: Bill): string {
   return lines.join('\n')
 }
 
+/* ---------- Pick a date range ---------- */
+
+type Range = { start: ISODate; end: ISODate }
+const PRESETS: RangePreset[] = ['this_week', 'last_week', 'this_month', 'last_month']
+
+export function RangePicker({ value, onChange, extra }: { value: Range; onChange: (r: Range) => void; extra?: Array<{ label: string; range: Range }> }) {
+  const { t } = useI18n()
+  const now = today()
+  const options = [...(extra ?? []), ...PRESETS.map((p) => ({ label: t(p), range: presetRange(p, now) }))]
+  const seen = new Set<string>()
+  const unique = options.filter((o) => {
+    const k = `${o.range.start}|${o.range.end}`
+    return seen.has(k) ? false : (seen.add(k), true)
+  })
+  const isOn = (r: Range) => r.start === value.start && r.end === value.end
+  const [custom, setCustom] = useState(!unique.some((o) => isOn(o.range)))
+  return (
+    <div className="range-picker">
+      <div className="chips scroll">
+        {unique.map((o) => (
+          <button key={o.label} className={`chip${!custom && isOn(o.range) ? ' on' : ''}`} onClick={() => { setCustom(false); onChange(o.range) }}>{o.label}</button>
+        ))}
+        <button className={`chip${custom ? ' on' : ''}`} onClick={() => setCustom(true)}>📅 {t('custom_range')}</button>
+      </div>
+      {custom && (
+        <div className="range-dates">
+          <DateField label={t('from_date')} value={value.start} onChange={(d) => onChange({ start: d, end: d > value.end ? d : value.end })} />
+          <DateField label={t('to_date')} value={value.end} onChange={(d) => onChange({ start: d < value.start ? d : value.start, end: d })} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const deliveryLink = (id: string) => `/delivery?id=${encodeURIComponent(id)}`
+
+/* ---------- Customer: dashboard for any dates, with a statement ---------- */
+
 export function CustomerDetail() {
   const { t } = useI18n()
   const data = useFarm()
   const { id } = useParams()
   const c = data.customers.find((x) => x.id === id)
   const now = today()
-  const [which, setWhich] = useState<'current' | 'previous'>('current')
+  const [range, setRange] = useState<Range | undefined>()
   if (!c) return <Page title="?"><Empty /></Page>
-  const period = which === 'current' ? periodOf(c.billing, now) : previousPeriod(c.billing, now)
-  const bill = billFor(c, data, period.start, period.end)
+  const current = periodOf(c.billing, now)
+  const previous = previousPeriod(c.billing, now)
+  const r = range ?? current
+  const bill = billFor(c, data, r.start, r.end)
   const text = billText(t, bill)
   const wa = waNumber(c.phone)
   const bal = balance(c.id, data)
-  const pays = data.payments.filter((p) => p.customerId === c.id).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 10)
+  const pays = data.payments.filter((p) => p.customerId === c.id && p.date >= r.start && p.date <= r.end)
+  const lines = [
+    ...bill.deliveries.map((d) => ({ key: d.id, date: d.date, litres: d.litres, amount: Math.round(d.litres * d.rate), paid: 0, link: deliveryLink(d.id), note: d.rate !== c.rate ? `@ ${fmtPKR(d.rate)}` : '' })),
+    ...pays.map((p) => ({ key: p.id, date: p.date, litres: 0, amount: 0, paid: p.amount, link: `/payment?id=${p.id}`, note: p.note ?? '' })),
+  ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.litres - a.litres))
   const share = async () => {
     try {
       if (navigator.share) await navigator.share({ text })
@@ -331,15 +389,26 @@ export function CustomerDetail() {
         <div className="kv"><span className="muted">{t('balance_now')}</span><b className={bal > 0 ? 'neg' : 'pos'}>{fmtPKR(bal)}</b></div>
         <div className="kv"><span className="muted">{t('rate_per_litre')}</span><span>{fmtPKR(c.rate)} · {t(`billing_${c.billing}`)}</span></div>
         {c.phone && <div className="kv"><span className="muted">{t('phone')}</span><a href={`tel:${c.phone}`}>{c.phone}</a></div>}
+        <div className="row-actions">
+          <Link to={`/delivery?customer=${c.id}`} className="btn btn-primary">🚚 {t('add_delivery')}</Link>
+          <Link to={`/payment?customer=${c.id}`} className="btn btn-secondary">💵 {t('rec_payment')}</Link>
+        </div>
       </Card>
-      <div className="chips">
-        <button className={`chip${which === 'current' ? ' on' : ''}`} onClick={() => setWhich('current')}>{t(c.billing === 'weekly' ? 'this_week' : 'this_month')}</button>
-        <button className={`chip${which === 'previous' ? ' on' : ''}`} onClick={() => setWhich('previous')}>{t(c.billing === 'weekly' ? 'last_week' : 'last_month')}</button>
-      </div>
-      <Card title={`${t('milk_bill')} · ${fmtDate(bill.start)} – ${fmtDate(bill.end)}`}>
-        <div className="kv"><span className="muted">{t('milk')}</span><span>{litres(bill.litres)} = <b>{fmtPKR(bill.amount)}</b></span></div>
+      <RangePicker
+        value={r}
+        onChange={setRange}
+        extra={[
+          { label: t(c.billing === 'weekly' ? 'this_week' : 'this_month'), range: current },
+          { label: t(c.billing === 'weekly' ? 'last_week' : 'last_month'), range: previous },
+        ]}
+      />
+      <Card title={`${fmtDate(bill.start)} – ${fmtDate(bill.end)}`}>
+        <div className="stat-grid three">
+          <div className="stat"><span className="stat-label">{t('milk_given')}</span><span className="stat-value small-val">{litres(bill.litres)}</span><span className="muted small">{t('n_days', { n: new Set(bill.deliveries.map((d) => d.date)).size })}</span></div>
+          <div className="stat"><span className="stat-label">{t('amount')}</span><span className="stat-value small-val">{fmtPKR(bill.amount)}</span></div>
+          <div className="stat"><span className="stat-label">{t('paid')}</span><span className="stat-value small-val pos">{fmtPKR(bill.paid)}</span></div>
+        </div>
         <div className="kv"><span className="muted">{t('previous_balance')}</span><span>{fmtPKR(bill.opening)}</span></div>
-        <div className="kv"><span className="muted">{t('paid')}</span><span>{fmtPKR(bill.paid)}</span></div>
         <div className="kv"><b>{t('balance_due')}</b><b className={bill.closing > 0 ? 'neg' : 'pos'}>{fmtPKR(bill.closing)}</b></div>
         <div className="row-actions">
           {wa ? (
@@ -347,96 +416,240 @@ export function CustomerDetail() {
           ) : (
             <Btn block={false} onClick={() => void share()}>📤 {t('share_bill')}</Btn>
           )}
-          <Link to={`/payment?customer=${c.id}`} className="btn btn-secondary">💵 {t('rec_payment')}</Link>
         </div>
-        {bill.deliveries.length > 0 && (
-          <table className="table">
-            <tbody>
-              {bill.deliveries.map((d) => (
-                <tr key={d.id}>
-                  <td>{fmtDate(d.date)}</td>
-                  <td className="num">{litres(d.litres)}</td>
-                  <td className="num">{fmtPKR(d.litres * d.rate)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
       </Card>
-      <Card title={t('payments')}>
-        {pays.length ? (
-          <div className="list">
-            {pays.map((p) => (
-              <Link key={p.id} to={`/payment?id=${p.id}`} className="list-row">
-                <span className="grow"><span className="muted small">{fmtDate(p.date)}</span>{p.note && <span className="sub">{p.note}</span>}</span>
-                <b className="pos">{fmtPKR(p.amount)}</b>
-              </Link>
-            ))}
-          </div>
+      <Card title={t('statement')}>
+        {lines.length ? (
+          <>
+            <p className="muted small">{t('tap_to_change')}</p>
+            <table className="table statement">
+              <thead><tr><th>{t('date')}</th><th className="num">{t('litres_h')}</th><th className="num">{t('amount')}</th><th className="num">{t('paid')}</th></tr></thead>
+              <tbody>
+                {lines.map((l) => (
+                  <tr key={l.key}>
+                    <td><Link to={l.link}>{fmtDate(l.date)}</Link>{l.note && <span className="sub">{l.note}</span>}</td>
+                    <td className="num"><Link to={l.link}>{l.litres ? fmtNum(l.litres) : ''}</Link></td>
+                    <td className="num">{l.amount ? fmtPKR(l.amount) : ''}</td>
+                    <td className="num pos"><Link to={l.link}>{l.paid ? fmtPKR(l.paid) : ''}</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr><th>{t('total')}</th><th className="num">{fmtNum(bill.litres)}</th><th className="num">{fmtPKR(bill.amount)}</th><th className="num">{fmtPKR(bill.paid)}</th></tr>
+              </tfoot>
+            </table>
+          </>
         ) : <Empty />}
       </Card>
     </Page>
   )
 }
 
-/* ---------- Deliveries: one sheet per day ---------- */
+/* ---------- Milk given: one customer at a time ---------- */
+
+export function DeliveryForm() {
+  const { t } = useI18n()
+  const data = useFarm()
+  const nav = useNavigate()
+  const editing = useEditing('deliveries')
+  const customerParam = useParam('customer')
+  const [customerId, setCustomerId] = useState(editing?.customerId ?? customerParam)
+  const [date, setDate] = useState(editing?.date ?? today())
+  const c = data.customers.find((x) => x.id === customerId)
+  const other = c ? data.deliveries.find((d) => d.customerId === c.id && d.date === date && d.id !== editing?.id) : undefined
+  const [litresIn, setLitres] = useState<string | undefined>(editing ? String(editing.litres) : undefined)
+  const [rateIn, setRate] = useState<string | undefined>(editing ? String(editing.rate) : undefined)
+  // Until typed in, show what is already recorded for that day, else the customer's usual amount and rate.
+  const lValue = litresIn ?? (other ? String(other.litres) : c?.usualLitres ? String(c.usualLitres) : '')
+  const rValue = rateIn ?? (other ? String(other.rate) : c ? String(c.rate) : '')
+  const l = toNum(lValue)
+  const rate = toNum(rValue)
+  const missing = [!c && t('customer'), !l && t('litres'), !rate && t('rate_per_litre')].filter((x): x is string => !!x)
+  const choose = (id: string) => {
+    setCustomerId(id)
+    if (!editing) {
+      setLitres(undefined)
+      setRate(undefined)
+    }
+  }
+
+  const store = async () => {
+    const id = deliveryId(c!.id, date)
+    await batch(async () => {
+      if (editing && editing.id !== id) await remove('deliveries', editing.id)
+      await upsert('deliveries', id, { customerId: c!.id, date, litres: l!, rate: rate! })
+    })
+    toast(t('delivery_saved', { name: c!.name, l: litres(l!) }))
+  }
+
+  return (
+    <Page title={`🚚 ${t('add_delivery')}`}>
+      <Field label={<Req>{t('customer')}</Req>}>
+        <Choice
+          value={customerId}
+          onChange={choose}
+          cols={2}
+          options={data.customers
+            .filter((x) => x.active || x.id === customerId)
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((x) => {
+              const done = data.deliveries.some((d) => d.customerId === x.id && d.date === date)
+              return { value: x.id, label: <>{x.name}{done && !editing ? ' ✓' : ''}</> }
+            })}
+        />
+      </Field>
+      {!data.customers.length && <Link to="/customer/new" className="btn btn-secondary btn-block">＋ {t('add_customer')}</Link>}
+      {!editing && <p className="muted small">{t('delivery_tick_help')}</p>}
+      <DateField label={<Req>{t('date')}</Req>} value={date} onChange={setDate} max={today()} />
+      {other && <div className="info-box">⚠️ {t('delivery_exists', { l: litres(other.litres) })}</div>}
+      <Field label={<Req>{t('litres_h')}</Req>}><NumIn decimal value={lValue} onChange={setLitres} placeholder="L" /></Field>
+      <Field label={<Req>{t('rate_per_litre')}</Req>}><NumIn value={rValue} onChange={setRate} /></Field>
+      {l && rate ? <div className="info-box">🧾 {litres(l)} × {fmtPKR(rate)} = <b>{fmtPKR(Math.round(l * rate))}</b></div> : null}
+      <FormActions onSave={() => void store().then(() => nav(-1))} missing={missing} editing={editing} table="deliveries" />
+      {!editing && missing.length === 0 && (
+        <Btn kind="secondary" onClick={() => void store().then(() => { setCustomerId(undefined); setLitres(undefined); setRate(undefined); window.scrollTo(0, 0) })}>
+          ＋ {t('save_and_next')}
+        </Btn>
+      )}
+    </Page>
+  )
+}
+
+/* ---------- All milk given, newest first ---------- */
 
 export function Deliveries() {
   const { t } = useI18n()
   const data = useFarm()
-  const nav = useNavigate()
-  const [date, setDate] = useState(today())
-  const customers = data.customers.filter((c) => c.active).sort((a, b) => a.name.localeCompare(b.name))
-  const [edits, setEdits] = useState<Record<string, string>>({})
-  const existing = (c: Customer) => data.deliveries.find((d) => d.customerId === c.id && d.date === date)
-  const value = (c: Customer) => edits[`${c.id}|${date}`] ?? existing(c)?.litres?.toString() ?? (c.usualLitres ? String(c.usualLitres) : '')
-  const totalL = customers.reduce((s, c) => s + (toNum(value(c)) ?? 0), 0)
-  const totalRs = customers.reduce((s, c) => s + (toNum(value(c)) ?? 0) * (existing(c)?.rate ?? c.rate), 0)
-  const produced = milkByDay(data.milk).get(date)
-
-  const save = async () => {
-    await batch(async () => {
-      for (const c of customers) {
-        const l = toNum(value(c))
-        const id = deliveryId(c.id, date)
-        const had = existing(c)
-        if (!l) {
-          if (had) await remove('deliveries', id)
-          continue
-        }
-        if (had && had.litres === l) continue
-        await upsert('deliveries', id, { customerId: c.id, date, litres: l, rate: had?.rate ?? c.rate })
-      }
-    })
-    toast(t('saved'))
-    nav(-1)
-  }
-
+  const [range, setRange] = useState<Range>(() => presetRange('this_week', today()))
+  const report = useMemo(() => milkReport(data, range.start, range.end), [data, range])
+  const name = (id: string) => data.customers.find((c) => c.id === id)?.name ?? '?'
+  const days = report.days.filter((d) => d.deliveries.length)
   return (
-    <Page title={`🚚 ${t('deliveries')}`}>
-      <DateField label={<Req>{t('date')}</Req>} value={date} onChange={setDate} max={today()} />
-      <p className="muted small">{t('deliveries_help')}</p>
-      {!customers.length && (
-        <>
-          <Empty>{t('no_customers')}</Empty>
-          <Link to="/customer/new" className="btn btn-secondary btn-block">＋ {t('add_customer')}</Link>
-        </>
-      )}
-      {customers.map((c) => (
-        <div key={c.id} className="milk-row two">
-          <div className="milk-cow">
-            <b>{c.name}</b>
-            <span className="muted small">{fmtPKR(c.rate)}/L</span>
-          </div>
-          <NumIn decimal value={value(c)} onChange={(v) => setEdits((e) => ({ ...e, [`${c.id}|${date}`]: v }))} placeholder="L" />
-        </div>
-      ))}
-      <div className="info-box">
-        🚚 {t('total')}: <b>{litres(totalL)}</b> · {fmtPKR(totalRs)}
-        {produced !== undefined && <div>🥛 {t('produced')}: {litres(produced)}</div>}
-      </div>
-      <Btn onClick={() => void save()} disabled={!customers.length}>✓ {t('save')}</Btn>
+    <Page title={`🚚 ${t('deliveries')}`} action={<Link to="/delivery" className="icon-btn add" aria-label={t('add_delivery')}>＋</Link>}>
+      <Link to="/delivery" className="btn btn-primary btn-block">🚚 {t('add_delivery')}</Link>
+      <RangePicker value={range} onChange={setRange} />
+      <div className="info-box">🚚 {t('total')}: <b>{litres(report.sold)}</b> · {fmtPKR(report.amount)}</div>
+      {days.length ? (
+        days.map((d) => (
+          <Card key={d.date} title={<span className="day-head"><span>{fmtDate(d.date)}</span><span className="muted small">{litres(d.sold)} · {fmtPKR(d.amount)}{d.milked ? ` · 🥛 ${litres(d.milked)}` : ''}</span></span>}>
+            <div className="list">
+              {d.deliveries.map((x) => (
+                <Link key={x.id} to={deliveryLink(x.id)} className="list-row">
+                  <span className="grow"><b>{name(x.customerId)}</b></span>
+                  <span>{litres(x.litres)}</span>
+                  <b className="num">{fmtPKR(Math.round(x.litres * x.rate))}</b>
+                </Link>
+              ))}
+            </div>
+          </Card>
+        ))
+      ) : <Empty />}
     </Page>
+  )
+}
+
+/* ---------- Milk totals for any dates ---------- */
+
+export function MilkReport() {
+  const { t } = useI18n()
+  const data = useFarm()
+  const [range, setRange] = useState<Range>(() => presetRange('this_month', today()))
+  const r = useMemo(() => milkReport(data, range.start, range.end), [data, range])
+  const name = (id: string) => data.customers.find((c) => c.id === id)?.name ?? '?'
+  const notSold = Math.max(0, Math.round((r.milked - r.sold) * 10) / 10)
+  return (
+    <Page title={`📊 ${t('milk_report')}`}>
+      <RangePicker value={range} onChange={setRange} />
+      <Card title={`${fmtDate(range.start)} – ${fmtDate(range.end)}`}>
+        <div className="hero">
+          <span className="hero-num">{fmtNum(r.milked)}</span>
+          <span className="muted">{t('litres')} {t('milked').toLowerCase()}</span>
+        </div>
+        <div className="stat-grid three">
+          <div className="stat"><span className="stat-label">{t('morning')}</span><span className="stat-value small-val">{litres(r.morning)}</span></div>
+          <div className="stat"><span className="stat-label">{t('evening')}</span><span className="stat-value small-val">{litres(r.evening)}</span></div>
+          <div className="stat"><span className="stat-label">{t('avg_per_day')}</span><span className="stat-value small-val">{litres(r.perDay)}</span></div>
+        </div>
+        <div className="stat-grid three">
+          <div className="stat"><span className="stat-label">{t('sold')}</span><span className="stat-value small-val">{litres(r.sold)}</span><span className="muted small">{fmtPKR(r.amount)}</span></div>
+          <div className="stat"><span className="stat-label">{t('not_sold')}</span><span className="stat-value small-val">{litres(notSold)}</span><span className="muted small">{t('not_sold_help')}</span></div>
+          <div className="stat"><span className="stat-label">{t('payments_in')}</span><span className="stat-value small-val pos">{fmtPKR(r.paid)}</span></div>
+        </div>
+      </Card>
+
+      <Card title={t('by_customer')}>
+        {r.byCustomer.length ? (
+          <table className="table">
+            <thead><tr><th>{t('customer')}</th><th className="num">{t('litres_h')}</th><th className="num">{t('amount')}</th><th className="num">{t('paid')}</th></tr></thead>
+            <tbody>
+              {r.byCustomer.map((c) => (
+                <tr key={c.id}>
+                  <td><Link to={`/customer/${c.id}`}>{name(c.id)}</Link></td>
+                  <td className="num">{fmtNum(c.litres)}</td>
+                  <td className="num">{fmtPKR(c.amount)}</td>
+                  <td className="num pos">{c.paid ? fmtPKR(c.paid) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <Empty />}
+      </Card>
+
+      <Card title={t('by_day')}>
+        {r.days.length ? (
+          <>
+            <p className="muted small">{t('by_day_help')}</p>
+            <table className="table">
+              <thead><tr><th>{t('date')}</th><th className="num">{t('milked')}</th><th className="num">{t('sold')}</th><th className="num">{t('amount')}</th></tr></thead>
+              <tbody>
+                {r.days.map((d) => (
+                  <DayRows key={d.date} d={d} name={name} />
+                ))}
+              </tbody>
+            </table>
+          </>
+        ) : <Empty />}
+      </Card>
+
+      <Card title={t('by_cow')}>
+        {r.byCow.length ? (
+          <table className="table">
+            <thead><tr><th>{t('tag')}</th><th className="num">{t('litres_h')}</th><th className="num">{t('avg_per_day')}</th></tr></thead>
+            <tbody>
+              {r.byCow.map((c) => (
+                <tr key={c.id}>
+                  <td><Link to={`/animal/${c.id}`}>{data.animalsById.get(c.id)?.tag ?? '?'}</Link></td>
+                  <td className="num">{fmtNum(c.litres)}</td>
+                  <td className="num">{c.days ? fmtNum(Math.round((c.litres / c.days) * 10) / 10) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <Empty />}
+      </Card>
+    </Page>
+  )
+}
+
+function DayRows({ d, name }: { d: ReturnType<typeof milkReport>['days'][number]; name: (id: string) => string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <tr className={`clickable${open ? ' on' : ''}`} onClick={() => setOpen(!open)}>
+        <td>{d.deliveries.length ? (open ? '▾ ' : '▸ ') : ''}{fmtDate(d.date)}</td>
+        <td className="num">{d.milked ? fmtNum(d.milked) : '—'}</td>
+        <td className="num">{d.sold ? fmtNum(d.sold) : '—'}</td>
+        <td className="num">{d.amount ? fmtPKR(d.amount) : ''}</td>
+      </tr>
+      {open &&
+        d.deliveries.map((x) => (
+          <tr key={x.id} className="sub-row">
+            <td colSpan={2}><Link to={deliveryLink(x.id)}>↳ {name(x.customerId)}</Link></td>
+            <td className="num">{fmtNum(x.litres)}</td>
+            <td className="num">{fmtPKR(Math.round(x.litres * x.rate))}</td>
+          </tr>
+        ))}
+    </>
   )
 }
 

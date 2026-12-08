@@ -204,7 +204,7 @@ export interface Sale extends Base {
 export const RUNNING_CATEGORIES = [
   'feed', 'silage', 'concentrate', 'straw', 'medicine', 'vet', 'ai', 'labour', 'rent', 'electricity', 'equipment', 'transport', 'other',
 ] as const
-/** One-time investments in the farm itself: counted as investment, not as a monthly loss. */
+/** Big one-time purchases for the farm. Only land is kept out of monthly profit; the rest count as a cost in the month they are paid. */
 export const CAPITAL_CATEGORIES = ['land', 'building', 'machinery', 'water', 'fencing', 'vehicle', 'capital_other'] as const
 export const EXPENSE_CATEGORIES = [...RUNNING_CATEGORIES, ...CAPITAL_CATEGORIES] as const
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]
@@ -212,6 +212,11 @@ export type ExpenseKind = 'running' | 'capital'
 
 export function expenseKind(c: ExpenseCategory): ExpenseKind {
   return (CAPITAL_CATEGORIES as readonly string[]).includes(c) ? 'capital' : 'running'
+}
+
+/** Land is an investment that keeps its value; everything else is a cost in the month it is paid. */
+export function countsInProfit(c: ExpenseCategory): boolean {
+  return c !== 'land'
 }
 
 export interface Expense extends Base {

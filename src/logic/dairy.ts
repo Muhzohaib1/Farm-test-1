@@ -209,3 +209,92 @@ export function waNumber(phone?: string): string | undefined {
   else if (d.startsWith('0')) d = `92${d.slice(1)}`
   return d.length >= 10 ? d : undefined
 }
+
+/* ---------- date ranges and the milk report ---------- */
+
+export type RangePreset = 'this_week' | 'last_week' | 'this_month' | 'last_month'
+
+export function presetRange(p: RangePreset, now: ISODate): { start: ISODate; end: ISODate } {
+  const cycle: BillingCycle = p.endsWith('week') ? 'weekly' : 'monthly'
+  return p.startsWith('this') ? periodOf(cycle, now) : previousPeriod(cycle, now)
+}
+
+const inRange = (d: ISODate, start: ISODate, end: ISODate) => d >= start && d <= end
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+export interface MilkDay {
+  date: ISODate
+  morning: number
+  evening: number
+  milked: number
+  sold: number
+  amount: number
+  deliveries: Delivery[]
+}
+
+/** Everything about milk between two dates: per day, per customer and per cow. */
+export function milkReport(data: Pick<FarmData, 'milk' | 'deliveries' | 'payments' | 'customers'>, start: ISODate, end: ISODate) {
+  const days = new Map<ISODate, MilkDay>()
+  const day = (date: ISODate) => {
+    let d = days.get(date)
+    if (!d) days.set(date, (d = { date, morning: 0, evening: 0, milked: 0, sold: 0, amount: 0, deliveries: [] }))
+    return d
+  }
+  const cows = new Map<string, { litres: number; days: number }>()
+  for (const r of data.milk) {
+    if (!inRange(r.date, start, end)) continue
+    const d = day(r.date)
+    d.morning += r.morning ?? 0
+    d.evening += r.evening ?? 0
+    d.milked += dayTotal(r)
+    const c = cows.get(r.animalId) ?? { litres: 0, days: 0 }
+    c.litres += dayTotal(r)
+    if (dayTotal(r) > 0) c.days++
+    cows.set(r.animalId, c)
+  }
+  const customers = new Map<string, { litres: number; amount: number; paid: number }>()
+  const cust = (id: string) => {
+    let c = customers.get(id)
+    if (!c) customers.set(id, (c = { litres: 0, amount: 0, paid: 0 }))
+    return c
+  }
+  for (const x of data.deliveries) {
+    if (!inRange(x.date, start, end)) continue
+    const d = day(x.date)
+    d.sold += x.litres
+    d.amount += amountOf(x)
+    d.deliveries.push(x)
+    const c = cust(x.customerId)
+    c.litres += x.litres
+    c.amount += amountOf(x)
+  }
+  let paid = 0
+  for (const p of data.payments) {
+    if (!inRange(p.date, start, end)) continue
+    cust(p.customerId).paid += p.amount
+    paid += p.amount
+  }
+  const list = [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1))
+  for (const d of list) {
+    d.milked = round1(d.milked)
+    d.morning = round1(d.morning)
+    d.evening = round1(d.evening)
+    d.sold = round1(d.sold)
+    d.deliveries.sort((a, b) => b.litres - a.litres)
+  }
+  const sum = (k: 'morning' | 'evening' | 'milked' | 'sold' | 'amount') => round1(list.reduce((s, d) => s + d[k], 0))
+  const milkedDays = list.filter((d) => d.milked > 0).length
+  return {
+    days: list,
+    morning: sum('morning'),
+    evening: sum('evening'),
+    milked: sum('milked'),
+    sold: sum('sold'),
+    amount: sum('amount'),
+    paid,
+    /** Average litres per day over the days that have milk recorded. */
+    perDay: milkedDays ? round1(sum('milked') / milkedDays) : 0,
+    byCustomer: [...customers.entries()].map(([id, v]) => ({ id, ...v, litres: round1(v.litres) })).sort((a, b) => b.litres - a.litres),
+    byCow: [...cows.entries()].map(([id, v]) => ({ id, litres: round1(v.litres), days: v.days })).sort((a, b) => b.litres - a.litres),
+  }
+}
