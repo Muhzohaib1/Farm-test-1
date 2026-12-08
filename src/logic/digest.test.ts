@@ -53,8 +53,6 @@ describe('daily notification content', () => {
     expect(en.title).toBe(`Mir Farm: ${alerts.length} things need attention`)
     expect(en.body.split('\n')).toHaveLength(5) // 4 lines + "and N more"
     expect(en.body).toContain('…and')
-    const ur = digestMessage(alerts, 'ur')!
-    expect(ur.title).toContain('میر فارم')
     expect(digestMessage([], 'en')).toBeNull()
   })
 })

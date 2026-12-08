@@ -13,28 +13,13 @@ interface I18n {
 
 const Ctx = createContext<I18n | null>(null)
 
-function readLang(): Lang {
-  try {
-    return localStorage.getItem('lang') === 'ur' ? 'ur' : 'en'
-  } catch {
-    return 'en'
-  }
-}
-
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(readLang)
+  const [lang, setLangState] = useState<Lang>('en')
   useEffect(() => {
-    document.documentElement.lang = lang
-    document.documentElement.dir = lang === 'ur' ? 'rtl' : 'ltr'
-  }, [lang])
-  const setLang = useCallback((l: Lang) => {
-    setLangState(l)
-    try {
-      localStorage.setItem('lang', l)
-    } catch {
-      /* private mode: language just won't be remembered */
-    }
+    document.documentElement.lang = 'en'
+    document.documentElement.dir = 'ltr'
   }, [])
+  const setLang = useCallback((l: Lang) => setLangState(l), [])
   const t = useCallback<T>((key, params) => translate(lang, key, params), [lang])
   const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

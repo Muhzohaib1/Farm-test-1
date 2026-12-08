@@ -24,23 +24,6 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html[lang='ur'] {
-  font-family: 'Noto Nastaliq Urdu', system-ui, sans-serif;
-  line-height: 2;
-}
-/* Numbers and tags stay in a plain font so they are easy to read */
-html[lang='ur'] .tag-text,
-html[lang='ur'] .big-tag,
-html[lang='ur'] .num,
-html[lang='ur'] input,
-html[lang='ur'] .stat-value,
-html[lang='ur'] .hero-num,
-html[lang='ur'] .tick,
-html[lang='ur'] .date-btn {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.4;
-}
-
 * {
   box-sizing: border-box;
 }
@@ -145,10 +128,6 @@ h3 {
   color: var(--muted);
   text-decoration: none;
   font-size: 0.78rem;
-}
-html[lang='ur'] .nav-item {
-  font-size: 0.72rem;
-  line-height: 1.6;
 }
 .nav-icon {
   font-size: 1.5rem;
@@ -1082,29 +1061,6 @@ textarea.input {
   font-size: 2rem;
   color: var(--brand);
 }
-.lang-switch {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-}
-.lang-switch button {
-  flex: 1;
-  max-width: 160px;
-  min-height: 48px;
-  border: 2px solid var(--brand);
-  border-radius: 12px;
-  background: #fff;
-  color: var(--brand);
-  font-weight: 700;
-  cursor: pointer;
-}
-.lang-switch button:last-child {
-  font-family: 'Noto Nastaliq Urdu', serif;
-}
-.lang-switch button.on {
-  background: var(--brand);
-  color: #fff;
-}
 .pinpad {
   display: flex;
   flex-direction: column;
@@ -1369,10 +1325,6 @@ textarea.input {
 .bell-count.urgent {
   background: #d93b3b;
   color: #fff;
-}
-[dir='rtl'] .bell-count {
-  right: auto;
-  left: 0;
 }
 .month-card {
   display: block;

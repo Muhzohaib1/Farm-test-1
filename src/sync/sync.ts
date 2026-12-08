@@ -127,14 +127,6 @@ async function pull() {
   }
 }
 
-function readLang(): 'en' | 'ur' {
-  try {
-    return localStorage.getItem('lang') === 'ur' ? 'ur' : 'en'
-  } catch {
-    return 'en'
-  }
-}
-
 let running: Promise<void> | null = null
 
 export function syncNow(): Promise<void> {
@@ -151,7 +143,7 @@ export function syncNow(): Promise<void> {
       await push()
       await pull()
       await refreshRole()
-      await refreshPushPrefs(readLang()).catch(() => undefined)
+      await refreshPushPrefs('en').catch(() => undefined)
       set({ state: 'ok', lastSync: Date.now() })
     } catch (e) {
       console.warn('sync failed', e)

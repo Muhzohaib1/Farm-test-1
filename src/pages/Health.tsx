@@ -188,8 +188,8 @@ export function FamachaAdviceCard({ animal, score }: { animal: Animal; score: Fa
 }
 
 export function FamachaRound() {
-  const { t, lang } = useI18n()
-  const fwd = lang === 'ur' ? '←' : '→'
+  const { t } = useI18n()
+  const fwd = '→'
   const data = useFarm()
   const nav = useNavigate()
   const present = usePresent()

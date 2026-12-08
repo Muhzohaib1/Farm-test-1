@@ -1,7 +1,7 @@
 # Mir Farm (میر فارم) — Sheep & Goat Farm Manager
 
 A mobile-first web app for a small sheep and goat farm in Dera Ismail Khan. It installs on an Android phone
-like a normal app, works with no internet, and syncs when the connection returns. English and Urdu.
+like a normal app, works with no internet, and syncs when the connection returns. English.
 
 - **Data entry** (e.g. the farm manager): records births, matings, health, weights, sales and expenses.
 - **Admin** (e.g. the owner abroad): sees everything, including profit & loss, and manages who can use the app.
@@ -121,6 +121,6 @@ npm run build      # type-check + production build in dist/
 - Local database: Dexie (IndexedDB), `src/db`. All farm rules are plain functions in `src/logic` with tests.
 - Sync: `src/sync/sync.ts` (outbox + last-write-wins) against one Supabase table (`records`, JSON per row) —
   see `supabase/schema.sql`. Access is limited by Row Level Security to emails in `farm_members`.
-- Translations: `src/i18n/en.ts` and `src/i18n/ur.ts` (TypeScript makes sure every English string has an Urdu one).
+- All screen text: `src/i18n/en.ts`.
 - Charts are small hand-written SVG components (`src/components/charts.tsx`) to keep the download small.
 - Hash routing (`#/animals`) so it works on any static host without server rules.

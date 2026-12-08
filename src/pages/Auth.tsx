@@ -6,16 +6,6 @@ import { getConfig, saveConfig } from '../sync/supabase'
 import { installApp, useCanInstall } from '../lib/install'
 import logo from '../assets/logo.png'
 
-export function LangSwitch() {
-  const { lang, setLang } = useI18n()
-  return (
-    <div className="lang-switch">
-      <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>English</button>
-      <button className={lang === 'ur' ? 'on' : ''} onClick={() => setLang('ur')}>اردو</button>
-    </div>
-  )
-}
-
 /** Big one-tap install button, shown only when Chrome allows installing. */
 export function InstallButton() {
   const { t } = useI18n()
@@ -103,7 +93,6 @@ export function Setup() {
   if (profile && !profile.pinHash) {
     return (
       <div className="auth">
-        <LangSwitch />
         <SetPin
           onSet={(h) => {
             saveProfile({ ...getProfile()!, pinHash: h })
@@ -126,7 +115,6 @@ export function Setup() {
 
   return (
     <div className="auth">
-      <LangSwitch />
       <img className="auth-logo" src={logo} alt="" />
       <h1 className="auth-title">{t('app_name')}</h1>
       <p className="muted center">{t('app_tagline')}</p>
@@ -188,7 +176,6 @@ export function Lock() {
   const [err, setErr] = useState('')
   return (
     <div className="auth">
-      <LangSwitch />
       <img className="auth-logo" src={logo} alt="" />
       <p className="center">{profile?.name}</p>
       <PinPad

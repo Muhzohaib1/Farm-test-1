@@ -10,13 +10,12 @@ import { compareTags } from '../lib/tags'
 
 export function Page({ title, children, back = true, action }: { title: string; children: ReactNode; back?: boolean; action?: ReactNode }) {
   const nav = useNavigate()
-  const { lang } = useI18n()
   return (
     <div className="page">
       <header className="topbar">
         {back && (
           <button className="icon-btn" onClick={() => nav(-1)} aria-label="back">
-            {lang === 'ur' ? '→' : '←'}
+            ←
           </button>
         )}
         <h1>{title}</h1>

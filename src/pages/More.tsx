@@ -9,7 +9,7 @@ import { useI18n, type Key } from '../i18n'
 import { buildSheets, downloadCSV, downloadExcel } from '../lib/export'
 import { getConfig, saveConfig, supabase } from '../sync/supabase'
 import { syncNow, syncStore } from '../sync/sync'
-import { InstallButton, LangSwitch, SetPin } from './Auth'
+import { InstallButton, SetPin } from './Auth'
 import { pushState, savedHour, turnOff, turnOn, phoneTimeZone, type PushState } from '../lib/push'
 
 export function More() {
@@ -28,7 +28,6 @@ export function More() {
   ]
   return (
     <Page title={t('more_title')} back={false}>
-      <LangSwitch />
       <InstallButton />
       <div className="action-grid">
         {items.map((x) => (
@@ -211,9 +210,6 @@ export function SettingsPage() {
 
   return (
     <Page title={t('settings')}>
-      <Card title={t('language')}>
-        <LangSwitch />
-      </Card>
       <Card title={t('sync')}>
         <p>{profile && t('signed_in_as', { n: profile.name, r: t(`role_${profile.role}`) })}</p>
         <SyncBadge />
