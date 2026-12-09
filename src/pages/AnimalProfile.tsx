@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { LineChart, SERIES } from '../components/charts'
-import { AnimalBadge, Btn, Card, DateField, Empty, Field, Labelled, Page, TextIn, toast } from '../components/ui'
+import { AnimalBadge, Btn, Card, DateField, Empty, Field, Labelled, Page, TextIn, Warning, toast } from '../components/ui'
+import { withdrawalOf, withdrawals } from '../logic/withdrawal'
 import { useFarm, usePhoto } from '../data'
 import { add, update } from '../db/db'
 import type { Animal } from '../db/types'
@@ -78,6 +79,7 @@ export function AnimalProfile() {
   const bStart = a.sex === 'M' ? breedingStart(a, data.matings) : undefined
   const readiness = readyForBreeding(data, now).some((x) => x.id === a.id) ? 'ready_breed' : readyToSell(data, now).some((x) => x.id === a.id) ? 'ready_sell' : undefined
 
+  const wd = withdrawalOf(a.id, withdrawals(data, now))
   const cattleF = isCattle(a.species) && a.sex === 'F'
   const inMilk = isInMilk(a, data)
   const calved = cattleF ? lastCalving(a, data) : undefined
@@ -120,6 +122,9 @@ export function AnimalProfile() {
           {readiness && <span className="pill pill-ready">{t(readiness)}</span>}
         </div>
       </div>
+
+      {wd?.milkFrom && cattleF && <Warning>{t('al_withdrawal_milk', { tag: a.tag, d: fmtDate(wd.milkFrom) })}{wd.medicine ? ` (${wd.medicine})` : ''}</Warning>}
+      {wd?.meatFrom && <Warning level="amber">{t('al_withdrawal_meat', { tag: a.tag, d: fmtDate(wd.meatFrom) })}</Warning>}
 
       <div className="tabs" role="tablist">
         {tabs.map((x) => (

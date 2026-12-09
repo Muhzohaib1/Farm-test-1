@@ -97,6 +97,14 @@ Free Supabase projects pause after about 7 days with no activity. A small Netlif
 Netlify → **Logs → Functions → keep-alive**: each day it should log `keep-alive: Supabase answered 200`.
 If the project ever does pause, open the Supabase dashboard and click **Restore project**. No data is lost.
 
+## Weekly backup
+
+Every week `netlify/functions/weekly-backup.mts` saves a compressed copy of all farm records (everything except
+photos) into Supabase → **Storage → backups** (a private bucket it creates itself). The latest 12 are kept.
+It uses the same `SUPABASE_SERVICE_ROLE_KEY` as the daily notifications. Check it under
+Netlify → **Logs → Functions → weekly-backup**. You can also download everything as Excel any time from
+More → Export data.
+
 ## Roles
 
 | | Admin | Data entry |

@@ -1364,3 +1364,75 @@ textarea.input {
   font-size: 0.8em;
   opacity: 0.7;
 }
+
+/* ---------- feed stock ---------- */
+.stock-bar {
+  display: block;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+.stock-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+}
+.stock-bar .ok { background: #2f7d4a; }
+.stock-bar .amber { background: #e0a020; }
+.stock-bar .red { background: #d93b3b; }
+.feed-row .grow {
+  width: 100%;
+}
+
+/* ---------- home: today and coming up ---------- */
+.check-row {
+  gap: 10px;
+}
+.check-box {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 26px;
+  height: 26px;
+  border: 2px solid var(--brand);
+  border-radius: 7px;
+  color: #fff;
+  font-weight: 700;
+}
+.check-row.done .check-box {
+  background: var(--brand);
+}
+.check-row.done .grow {
+  color: var(--muted);
+}
+.up-date {
+  flex: 0 0 auto;
+  min-width: 48px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- withdrawal, who entered, summary, activity ---------- */
+.no-sell {
+  display: block;
+  color: #b42323;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.who {
+  margin: 4px 0;
+  text-align: center;
+}
+.summary-text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.struck {
+  text-decoration: line-through;
+  opacity: 0.7;
+}

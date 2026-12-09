@@ -30,6 +30,11 @@ const HEALTH: Item[] = [
   { to: '/health/treatment', icon: '🩺', k: 'rec_illness' },
   { to: '/health/ticks', icon: '🕷️', k: 'rec_ticks' },
 ]
+const FARM: Item[] = [
+  { to: '/feed/in', icon: '🛒', k: 'feed_bought' },
+  { to: '/feed/count', icon: '🔢', k: 'feed_count' },
+  { to: '/wage', icon: '👷', k: 'pay_worker' },
+]
 const MONEY: Item[] = [
   { to: '/sale', icon: '💰', k: 'rec_sale' },
   { to: '/expense', icon: '🧾', k: 'rec_expense' },
@@ -62,6 +67,7 @@ export function AddMenu() {
       {hasDairy && <Group title={`🐄 ${t('dairy')}`} items={DAIRY} />}
       <Group title={`🐐 ${t('animals_breeding')}`} items={ANIMALS} />
       <Group title={`💉 ${t('health_title')}`} items={HEALTH} />
+      <Group title={`🌾 ${t('feed_and_staff')}`} items={FARM} />
       <Group title={`💰 ${t('money')}`} items={MONEY} />
     </Page>
   )

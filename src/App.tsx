@@ -20,6 +20,10 @@ import { Quarantine } from './pages/Quarantine'
 import { DeathForm, ExpenseForm, SaleForm, ShearingForm, WeightForm } from './pages/Records'
 import { CustomerDetail, CustomerForm, Customers, Dairy, Deliveries, DeliveryForm, DryOffForm, MilkReport, MilkRound, PaymentForm } from './pages/Dairy'
 import { startSync } from './sync/sync'
+import { FeedCountForm, FeedInForm, FeedItemDetail, FeedItemForm, FeedStock } from './pages/Feed'
+import { Staff, WageForm, WorkerDetail, WorkerForm } from './pages/Staff'
+import { SummaryPage } from './pages/Summary'
+import { Activity } from './pages/Activity'
 
 function BottomNav() {
   const { t } = useI18n()
@@ -97,6 +101,19 @@ function Shell() {
           <Route path="/delivery" element={<DeliveryForm />} />
           <Route path="/milk/report" element={<MilkReport />} />
           <Route path="/inbox" element={<Inbox />} />
+          <Route path="/feed" element={<FeedStock />} />
+          <Route path="/feed/item/new" element={<FeedItemForm />} />
+          <Route path="/feed/item/:id" element={<FeedItemDetail />} />
+          <Route path="/feed/item/:id/edit" element={<FeedItemForm />} />
+          <Route path="/feed/in" element={<FeedInForm />} />
+          <Route path="/feed/count" element={<FeedCountForm />} />
+          <Route path="/staff" element={<Staff />} />
+          <Route path="/worker/new" element={<WorkerForm />} />
+          <Route path="/worker/:id" element={<WorkerDetail />} />
+          <Route path="/worker/:id/edit" element={<WorkerForm />} />
+          <Route path="/wage" element={<WageForm />} />
+          <Route path="/summary" element={<SummaryPage />} />
+          <Route path="/activity" element={<Activity />} />
           <Route path="/payment" element={<PaymentForm />} />
           <Route path="/death" element={<DeathForm />} />
           <Route path="/quarantine" element={<Quarantine />} />

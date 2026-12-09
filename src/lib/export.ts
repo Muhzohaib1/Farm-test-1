@@ -65,8 +65,8 @@ export function buildSheets(data: FarmData): Sheet[] {
     },
     {
       name: 'Treatments',
-      headers: ['Date', 'Tag', 'Symptoms', 'Medicine', 'Vet visit', 'Cost (PKR)', 'Notes'],
-      rows: byDate(data.treatments).map((x) => [d(x.date), tag(x.animalId), x.symptoms, x.medicine, x.vetVisit ? 'yes' : '', x.cost, x.notes]),
+      headers: ['Date', 'Tag', 'Symptoms', 'Medicine', 'Vet visit', 'Cost (PKR)', 'Milk withdrawal (days)', 'Meat withdrawal (days)', 'Notes'],
+      rows: byDate(data.treatments).map((x) => [d(x.date), tag(x.animalId), x.symptoms, x.medicine, x.vetVisit ? 'yes' : '', x.cost, x.milkDays, x.meatDays, x.notes]),
     },
     {
       name: 'Deaths',
@@ -135,6 +135,37 @@ export function buildSheets(data: FarmData): Sheet[] {
       name: 'Tick sprays',
       headers: ['Date', 'Product', 'Whole herd', 'Animals', 'Cost (PKR)'],
       rows: byDate(data.tickSprays).map((x) => [d(x.date), x.product, x.wholeHerd ? 'yes' : '', tags(x.animalIds), x.cost]),
+    },
+    {
+      name: 'Feed items',
+      headers: ['Feed', 'Type', 'Unit', 'Usual use per day', 'Business', 'In use'],
+      rows: data.feedItems.map((x) => [x.name, x.category, x.unit, x.perDay, SECTION_NAME[x.section], x.active ? 'yes' : '']),
+    },
+    {
+      name: 'Feed bought',
+      headers: ['Date', 'Feed', 'Quantity', 'Unit', 'Cost (PKR)', 'Note'],
+      rows: byDate(data.feedIn).map((x) => {
+        const i = data.feedItems.find((f) => f.id === x.itemId)
+        return [d(x.date), i?.name, x.qty, i?.unit, x.cost, x.note]
+      }),
+    },
+    {
+      name: 'Feed counts',
+      headers: ['Date', 'Feed', 'In stock', 'Unit'],
+      rows: byDate(data.feedCounts).map((x) => {
+        const i = data.feedItems.find((f) => f.id === x.itemId)
+        return [d(x.date), i?.name, x.qty, i?.unit]
+      }),
+    },
+    {
+      name: 'Workers',
+      headers: ['Name', 'Phone', 'Wage per month (PKR)', 'Started', 'Left', 'Business'],
+      rows: data.workers.map((x) => [x.name, x.phone, x.wage, d(x.start), x.end ? d(x.end) : '', SECTION_NAME[x.section]]),
+    },
+    {
+      name: 'Wage payments',
+      headers: ['Date', 'Worker', 'Type', 'Amount (PKR)', 'Note'],
+      rows: byDate(data.wagePayments).map((x) => [d(x.date), data.workers.find((w) => w.id === x.workerId)?.name, x.kind, x.amount, x.note]),
     },
     {
       name: 'Tag replacements',

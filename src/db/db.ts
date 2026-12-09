@@ -29,6 +29,8 @@ class FarmDB extends Dexie {
     this.version(1).stores(stores)
     // Version 2 adds the dairy tables (milk, customers, deliveries, payments, heats, mastitis, tick sprays).
     this.version(2).stores(stores)
+    // Version 3 adds feed stock and staff (feedItems, feedIn, feedCounts, workers, wagePayments).
+    this.version(3).stores(stores)
   }
 }
 
@@ -43,6 +45,7 @@ let currentUser = 'local'
 export function setCurrentUser(name: string) {
   currentUser = name
 }
+export const getCurrentUser = () => currentUser
 
 export function uuid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
@@ -66,7 +69,7 @@ async function queue(table: TableName, id: string, at: number) {
 /** Create a new record. */
 export async function add<K extends TableName>(table: K, draft: Draft<Tables[K]>): Promise<Tables[K]> {
   const now = Date.now()
-  const rec = { ...draft, id: draft.id ?? uuid(), createdAt: now, updatedAt: now, updatedBy: currentUser } as Tables[K]
+  const rec = { ...draft, id: draft.id ?? uuid(), createdAt: now, updatedAt: now, updatedBy: currentUser, createdBy: currentUser } as Tables[K]
   await db.transaction('rw', db.table(table), db.outbox, async () => {
     await tbl(table).put(rec as never)
     await queue(table, rec.id, now)

@@ -2,6 +2,7 @@ import { isCattle, type Animal, type BillingCycle, type Customer, type Delivery,
 import { addDays, daysBetween, maxDate, parse, toISO } from '../lib/dates'
 import { openPregnancies } from './breeding'
 import { isPresent, type FarmData } from './data'
+import type { Entry } from './finance'
 
 /** Cows and buffalo come on heat about every 21 days. */
 export const HEAT_CYCLE_DAYS = 21
@@ -296,5 +297,42 @@ export function milkReport(data: Pick<FarmData, 'milk' | 'deliveries' | 'payment
     perDay: milkedDays ? round1(sum('milked') / milkedDays) : 0,
     byCustomer: [...customers.entries()].map(([id, v]) => ({ id, ...v, litres: round1(v.litres) })).sort((a, b) => b.litres - a.litres),
     byCow: [...cows.entries()].map(([id, v]) => ({ id, litres: round1(v.litres), days: v.days })).sort((a, b) => b.litres - a.litres),
+  }
+}
+
+/* ---------- profit per cow (estimate) ---------- */
+
+const FEED_CATS = new Set(['feed', 'silage', 'concentrate', 'straw'])
+
+/**
+ * For each cow or buffalo that gave milk between two dates:
+ *   milk value  = her litres × the average price the farm got per litre
+ *   feed share  = dairy feed costs ÷ number of cows and buffalo on the farm
+ *                 (dry cows and heifers eat too, so they share the cost)
+ *   own costs   = her treatments and AI fees
+ * An estimate to see which animals pay for themselves.
+ */
+export function cowProfit(data: FarmData, entries: Entry[], start: ISODate, end: ISODate) {
+  const r = milkReport(data, start, end)
+  const rates = data.customers.filter((c) => c.active).map((c) => c.rate)
+  const price = r.sold > 0 ? r.amount / r.sold : rates.length ? rates.reduce((s, x) => s + x, 0) / rates.length : 0
+  const herd = data.animals.filter((a) => isCattle(a.species) && isPresent(a)).length || 1
+  const feed = entries
+    .filter((e) => e.section === 'dairy' && e.group === 'running' && FEED_CATS.has(e.category) && e.date >= start && e.date <= end)
+    .reduce((s, e) => s + e.amount, 0)
+  const feedShare = Math.round(feed / herd)
+  const own = (id: string) =>
+    data.treatments.filter((t) => t.animalId === id && t.date >= start && t.date <= end).reduce((s, t) => s + (t.cost ?? 0), 0) +
+    data.matings.filter((m) => m.femaleId === id && m.date >= start && m.date <= end).reduce((s, m) => s + (m.cost ?? 0), 0)
+  return {
+    price: Math.round(price),
+    feedShare,
+    rows: r.byCow
+      .map((c) => {
+        const value = Math.round(c.litres * price)
+        const costs = own(c.id)
+        return { id: c.id, litres: c.litres, value, feed: feedShare, own: costs, profit: value - feedShare - costs }
+      })
+      .sort((a, b) => b.profit - a.profit),
   }
 }

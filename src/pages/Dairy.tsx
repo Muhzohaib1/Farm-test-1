@@ -15,6 +15,10 @@ import { addDays, daysBetween, fmtDate, today } from '../lib/dates'
 import { fmtNum, fmtPKR } from '../lib/format'
 import { compareTags } from '../lib/tags'
 import { FormActions, useEditing, useParam, useSaved } from './common'
+import { withdrawalOf, withdrawals } from '../logic/withdrawal'
+import { cowProfit } from '../logic/dairy'
+import { ledger } from '../logic/finance'
+import { useRole } from '../auth/role'
 import { isCattle } from '../db/types'
 
 /** Create the record with this id, or update it if it already exists (e.g. synced from another phone). */
@@ -44,7 +48,9 @@ export function Dairy() {
   const delivered = data.deliveries.filter((d) => d.date === now).reduce((s, d) => s + d.litres, 0)
   const week = useMemo(() => { const r = presetRange('this_week', now); return milkReport(data, r.start, r.end) }, [data, now])
   const month = useMemo(() => { const r = presetRange('this_month', now); return milkReport(data, r.start, r.end) }, [data, now])
+  const noSell = withdrawals(data, now).filter((w) => w.milkFrom && isCattle(w.animal.species))
   const tasks = [
+    ...noSell.map((w) => ({ key: `w${w.animal.id}`, text: `⛔ ${t('al_withdrawal_milk', { tag: w.animal.tag, d: fmtDate(w.milkFrom) })}`, link: `/animal/${w.animal.id}` })),
     ...heatWatch(data, now).map((h) => ({ key: `h${h.animal.id}`, text: `🔥 ${t('al_heat_one', { tag: h.animal.tag, d: fmtDate(h.expected) })}`, link: `/health/heat?animal=${h.animal.id}` })),
     ...pregChecksDue(data, now).map((p) => ({ key: `p${p.mating.id}`, text: `🩺 ${t('al_preg_check', { tag: p.female.tag })}`, link: `/breeding/mating?id=${p.mating.id}` })),
     ...dryOffDue(data, now).map((p) => ({ key: `d${p.female.id}`, text: `🛑 ${t('al_dry_off', { tag: p.female.tag, days: p.daysToDue })}`, link: `/dryoff?animal=${p.female.id}` })),
@@ -144,6 +150,7 @@ export function MilkRound() {
   const value = (id: string, k: 'morning' | 'evening') => edits[`${id}|${date}`]?.[k] ?? existing(id)?.[k]?.toString() ?? ''
   const set = (id: string, k: 'morning' | 'evening', v: string) => setEdits((e) => ({ ...e, [`${id}|${date}`]: { ...e[`${id}|${date}`], [k]: v } }))
   const total = cows.reduce((s, a) => s + (toNum(value(a.id, 'morning')) ?? 0) + (toNum(value(a.id, 'evening')) ?? 0), 0)
+  const wds = useMemo(() => withdrawals(data, date), [data, date])
   const usual = (id: string) => {
     const recs = milkOf(data.milk, id).filter((r) => r.date < date).slice(-7)
     return recs.length ? recs.reduce((s, r) => s + dayTotal(r), 0) / recs.length : undefined
@@ -184,6 +191,7 @@ export function MilkRound() {
             <div className="milk-cow">
               <b className="tag-text">{a.tag}</b>
               {u !== undefined && <span className="muted small">{t('usual')} {litres(u)}</span>}
+              {withdrawalOf(a.id, wds)?.milkFrom && <span className="no-sell">⛔ {t('dont_sell_until', { d: fmtDate(withdrawalOf(a.id, wds)!.milkFrom) })}</span>}
             </div>
             <NumIn decimal value={value(a.id, 'morning')} onChange={(v) => set(a.id, 'morning', v)} placeholder="L" />
             <NumIn decimal value={value(a.id, 'evening')} onChange={(v) => set(a.id, 'evening', v)} placeholder="L" />
@@ -557,6 +565,8 @@ export function MilkReport() {
   const r = useMemo(() => milkReport(data, range.start, range.end), [data, range])
   const name = (id: string) => data.customers.find((c) => c.id === id)?.name ?? '?'
   const notSold = Math.max(0, Math.round((r.milked - r.sold) * 10) / 10)
+  const { isOwner } = useRole()
+  const profit = useMemo(() => cowProfit(data, ledger(data), range.start, range.end), [data, range])
   return (
     <Page title={`📊 ${t('milk_report')}`}>
       <RangePicker value={range} onChange={setRange} />
@@ -610,6 +620,26 @@ export function MilkReport() {
           </>
         ) : <Empty />}
       </Card>
+
+      {isOwner && profit.rows.length > 0 && (
+        <Card title={t('profit_per_cow')}>
+          <p className="muted small">{t('profit_per_cow_help', { p: fmtPKR(profit.price), f: fmtPKR(profit.feedShare) })}</p>
+          <table className="table">
+            <thead><tr><th>{t('tag')}</th><th className="num">{t('milk_value')}</th><th className="num">{t('costs')}</th><th className="num">{t('profit')}</th></tr></thead>
+            <tbody>
+              {profit.rows.map((c) => (
+                <tr key={c.id}>
+                  <td><Link to={`/animal/${c.id}`}>{data.animalsById.get(c.id)?.tag ?? '?'}</Link></td>
+                  <td className="num">{fmtPKR(c.value)}</td>
+                  <td className="num">{fmtPKR(c.feed + c.own)}</td>
+                  <td className={`num ${c.profit >= 0 ? 'pos' : 'neg'}`}>{c.profit < 0 ? '−' : ''}{fmtPKR(Math.abs(c.profit))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {profit.feedShare === 0 && <p className="muted small">{t('profit_no_feed')}</p>}
+        </Card>
+      )}
 
       <Card title={t('by_cow')}>
         {r.byCow.length ? (

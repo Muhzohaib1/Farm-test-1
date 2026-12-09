@@ -1,13 +1,16 @@
 import { useState } from 'react'
-import { AnimalPicker, Btn, Choice, DateField, Field, HerdPicker, NumIn, Page, Req, TextArea, TextIn, toast, toNum } from '../components/ui'
+import { AnimalPicker, Btn, Choice, DateField, Field, HerdPicker, NumIn, Page, Req, TextArea, TextIn, Warning, toast, toNum } from '../components/ui'
 import { useFarm, usePhoto } from '../data'
 import { add, batch, tbl, update, uuid } from '../db/db'
 import { CAPITAL_CATEGORIES, DEATH_CAUSES, RUNNING_CATEGORIES, SALE_REASONS, expenseKind, isCattle, type DeathCause, type ExpenseCategory, type ExpenseKind, type SaleReason, type Section } from '../db/types'
 import { useI18n } from '../i18n'
-import { today } from '../lib/dates'
+import { fmtDate, today } from '../lib/dates'
+import { withdrawalOf, withdrawals } from '../logic/withdrawal'
 import { fmtAge } from '../lib/format'
 import { compressImage } from '../lib/image'
 import { FormActions, useEditing, useHerdOn, useParam, usePresent, useSaved } from './common'
+
+const FEED_CATS = new Set<string>(['feed', 'silage', 'concentrate', 'straw'])
 
 export function DeathForm() {
   const { t } = useI18n()
@@ -28,6 +31,8 @@ export function DeathForm() {
         const rec = { animalId: animalId!, date, cause: cause!, notes: notes || undefined }
         if (editing) await update('deaths', editing.id, rec)
         else await add('deaths', rec)
+        // Moved to a different animal: the first one is back on the farm
+        if (editing && editing.animalId !== animalId) await update('animals', editing.animalId, { status: 'on_farm', exitDate: undefined })
         await update('animals', animalId!, { status: 'died', exitDate: date })
       }),
     )
@@ -65,6 +70,7 @@ export function SaleForm() {
   const [price, setPrice] = useState(editing?.price?.toString() ?? '')
   const [reason, setReason] = useState<SaleReason | undefined>(editing?.reason)
   const buyers = Array.from(new Set(data.sales.map((s) => s.buyer).filter(Boolean))) as string[]
+  const wd = animalId ? withdrawalOf(animalId, withdrawals(data, date)) : undefined
 
   const save = () =>
     saved(() =>
@@ -72,6 +78,7 @@ export function SaleForm() {
         const rec = { animalId: animalId!, date, buyer: buyer || undefined, price: toNum(price)!, reason: reason! }
         if (editing) await update('sales', editing.id, rec)
         else await add('sales', rec)
+        if (editing && editing.animalId !== animalId) await update('animals', editing.animalId, { status: 'on_farm', exitDate: undefined })
         await update('animals', animalId!, { status: 'sold', exitDate: date })
       }),
     )
@@ -80,6 +87,7 @@ export function SaleForm() {
     <Page title={t('sale')}>
       <AnimalPicker label={<Req>{t('select_animal')}</Req>} animals={editing ? data.animals : present} value={animalId} onChange={setAnimalId} />
       <DateField label={<Req>{t('date')}</Req>} value={date} onChange={setDate} max={today()} />
+      {wd?.meatFrom && <Warning>{t('meat_withdrawal_warn', { d: fmtDate(wd.meatFrom), m: wd.medicine })}</Warning>}
       <Field label={<Req>{t('price')}</Req>}><NumIn value={price} onChange={setPrice} /></Field>
       <Field label={<Req>{t('sale_reason')}</Req>}>
         <Choice value={reason} onChange={setReason} cols={2} options={SALE_REASONS.map((r) => ({ value: r, label: t(`reason_${r}`) }))} />
@@ -277,6 +285,8 @@ export function ExpenseForm() {
           options={(kind === 'capital' ? CAPITAL_CATEGORIES : RUNNING_CATEGORIES).map((c) => ({ value: c, label: t(`cat_${c}`) }))}
         />
       </Field>
+      {category && FEED_CATS.has(category) && <p className="info-box">🌾 {t('feed_expense_tip')}</p>}
+      {category === 'labour' && <p className="info-box">👷 {t('labour_expense_tip')}</p>}
       {kind === 'capital' && <p className="muted small">📊 {t(category === 'land' ? 'land_note' : 'big_cost_note')}</p>}
       {kind === 'capital' && <p className="muted small">🐑 {t('animals_bought_note')}</p>}
       <Field label={<Req>{t('amount')}</Req>}><NumIn value={amount} onChange={setAmount} /></Field>

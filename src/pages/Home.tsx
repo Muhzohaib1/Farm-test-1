@@ -9,6 +9,8 @@ import { useRole } from '../auth/role'
 import { computeAlerts } from '../logic/alerts'
 import { alertText } from '../logic/alertText'
 import { ledger, summarise } from '../logic/finance'
+import { todayChecklist, upcoming } from '../logic/upcoming'
+import { fmtDate } from '../lib/dates'
 import { headcount, herdOverTime, last12Months } from '../logic/stats'
 import { today } from '../lib/dates'
 import { fmtNum, fmtPKR, speciesIcon } from '../lib/format'
@@ -43,6 +45,8 @@ export function Home() {
   const owed = useMemo(() => data.customers.reduce((s, c) => s + Math.max(0, balance(c.id, data)), 0), [data])
   const { isOwner } = useRole()
   const money = useMemo(() => summarise(ledger(data), now.slice(0, 7)), [data, now])
+  const checklist = useMemo(() => todayChecklist(data, now), [data, now])
+  const soon = useMemo(() => upcoming(data, now), [data, now])
 
   return (
     <div className="page">
@@ -52,6 +56,33 @@ export function Home() {
         <InboxBell count={alerts.length} urgent={alerts.some((a) => a.level === 'red')} />
       </header>
       <main className="content">
+        {checklist.length > 0 && (
+          <Card title={`✅ ${t('today')}`}>
+            <div className="list">
+              {checklist.map((c) => (
+                <Link key={c.id} to={c.link} className={`list-row check-row${c.done ? ' done' : ''}`}>
+                  <span className="check-box" aria-hidden>{c.done ? '✓' : ''}</span>
+                  <span className="grow">{t(c.key, c.params)}</span>
+                  {!c.done && <span className="muted">›</span>}
+                </Link>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        <Card title={`📅 ${t('coming_up')}`}>
+          {soon.length ? (
+            <div className="list">
+              {soon.slice(0, 10).map((u) => (
+                <Link key={u.id} to={u.link} className="list-row">
+                  <span className="up-date">{fmtDate(u.date).slice(0, 5)}</span>
+                  <span className="grow">{u.icon} {t(u.key, u.params)}</span>
+                </Link>
+              ))}
+            </div>
+          ) : <p className="muted">{t('nothing_coming')}</p>}
+        </Card>
+
         {isOwner && (
           <Link to="/money" className="card month-card">
             <h2 className="card-title">💰 {t('dash_money', { m: `${now.slice(5, 7)}/${now.slice(0, 4)}` })}</h2>
@@ -65,6 +96,8 @@ export function Home() {
             </div>
           </Link>
         )}
+
+        <Link to="/summary" className="btn btn-secondary btn-block">📋 {t('farm_summary')}</Link>
 
         <Card title={t('dash_herd')}>
           <div className="hero">

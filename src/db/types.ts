@@ -5,7 +5,8 @@ export interface Base {
   id: string
   createdAt: number
   updatedAt: number
-  updatedBy?: string
+  updatedBy?: string // name of the person who last changed it
+  createdBy?: string // name of the person who first entered it (records made before this was added don't have it)
   deleted?: boolean
 }
 
@@ -113,6 +114,8 @@ export interface Deworming extends Base {
   wholeHerd: boolean
   animalIds: string[]
   cost?: number
+  milkDays?: number // milk must not be sold for this many days after
+  meatDays?: number // animals must not be sold for meat for this many days after
 }
 
 export interface Famacha extends Base {
@@ -151,6 +154,8 @@ export interface Treatment extends Base {
   vetVisit: boolean
   cost?: number
   notes?: string
+  milkDays?: number // milk withdrawal: don't sell her milk for this many days
+  meatDays?: number // meat withdrawal: don't sell the animal for slaughter for this many days
 }
 
 export const DEATH_CAUSES = [
@@ -285,6 +290,61 @@ export interface Payment extends Base {
   note?: string
 }
 
+/* ---------- feed stock ---------- */
+
+export const FEED_UNITS = ['kg', 'maund', 'bag', 'bale', 'trolley'] as const
+export type FeedUnit = (typeof FEED_UNITS)[number]
+export const FEED_CATEGORIES = ['feed', 'silage', 'concentrate', 'straw'] as const
+export type FeedCategory = (typeof FEED_CATEGORIES)[number]
+
+/** A kind of feed kept in stock, e.g. "Silage" in bags, about 6 bags a day. */
+export interface FeedItem extends Base {
+  name: string
+  unit: FeedUnit
+  category: FeedCategory
+  perDay: number // usual amount used per day, in `unit`
+  section: Section
+  active: boolean
+}
+
+/** Feed bought (adds to stock; its cost goes to the money pages). */
+export interface FeedIn extends Base {
+  itemId: string
+  date: ISODate
+  qty: number
+  cost?: number
+  note?: string
+}
+
+/** Stock actually counted on a day. Resets the estimate. */
+export interface FeedCount extends Base {
+  itemId: string
+  date: ISODate
+  qty: number
+}
+
+/* ---------- staff ---------- */
+
+export interface Worker extends Base {
+  name: string
+  phone?: string
+  wage: number // Rs per month
+  start: ISODate
+  end?: ISODate // left the farm
+  section: Section
+  active: boolean
+  notes?: string
+}
+
+export type WageKind = 'wage' | 'advance'
+export interface WagePayment extends Base {
+  workerId: string
+  date: ISODate
+  amount: number
+  kind: WageKind
+  note?: string
+}
+
 export interface Tables {
   animals: Animal
   photos: Photo
@@ -309,6 +369,11 @@ export interface Tables {
   customers: Customer
   deliveries: Delivery
   payments: Payment
+  feedItems: FeedItem
+  feedIn: FeedIn
+  feedCounts: FeedCount
+  workers: Worker
+  wagePayments: WagePayment
 }
 export type TableName = keyof Tables
 
@@ -316,6 +381,7 @@ export const TABLE_NAMES: TableName[] = [
   'animals', 'photos', 'tagEvents', 'matings', 'births', 'dewormings', 'famacha', 'vaccineTypes',
   'vaccinations', 'treatments', 'deaths', 'quarantine', 'weights', 'shearings', 'sales', 'expenses',
   'heats', 'mastitis', 'tickSprays', 'milk', 'customers', 'deliveries', 'payments',
+  'feedItems', 'feedIn', 'feedCounts', 'workers', 'wagePayments',
 ]
 
 /** Fields supplied by the caller when creating a record. */

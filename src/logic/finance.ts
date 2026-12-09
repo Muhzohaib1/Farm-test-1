@@ -58,6 +58,14 @@ export function ledger(data: FarmData): Entry[] {
     }
   }
   for (const t of data.tickSprays) if (t.cost) e.push({ date: t.date, amount: t.cost, group: 'running', category: 'medicine', section: secOfMany(t.animalIds), label: t.product })
+  for (const f of data.feedIn) {
+    const item = data.feedItems.find((i) => i.id === f.itemId)
+    if (f.cost) e.push({ date: f.date, amount: f.cost, group: 'running', category: item?.category ?? 'feed', section: item?.section ?? 'small', label: item?.name ?? '' })
+  }
+  for (const w of data.wagePayments) {
+    const worker = data.workers.find((x) => x.id === w.workerId)
+    if (w.amount) e.push({ date: w.date, amount: w.amount, group: 'running', category: 'labour', section: worker?.section ?? 'shared', label: worker?.name ?? '' })
+  }
   for (const m of data.matings) if (m.cost) e.push({ date: m.date, amount: m.cost, group: 'running', category: 'ai', section: sec(m.femaleId), label: tag(m.femaleId) })
   for (const a of data.animals) {
     if (a.source === 'bought' && a.purchasePrice && a.purchaseDate) {
@@ -83,9 +91,18 @@ export interface Summary {
 }
 
 export function summarise(entries: Entry[], prefix: string): Summary {
+  return summariseWhere(entries, (d) => d.startsWith(prefix))
+}
+
+/** Totals between two dates (both included). */
+export function summariseRange(entries: Entry[], start: ISODate, end: ISODate): Summary {
+  return summariseWhere(entries, (d) => d >= start && d <= end)
+}
+
+function summariseWhere(entries: Entry[], keep: (date: ISODate) => boolean): Summary {
   const s: Summary = { income: 0, running: 0, livestock: 0, capital: 0, profit: 0, byCategory: {} }
   for (const x of entries) {
-    if (!x.date.startsWith(prefix)) continue
+    if (!keep(x.date)) continue
     s[x.group] += x.amount
     s.byCategory[x.category] = (s.byCategory[x.category] ?? 0) + x.amount
   }

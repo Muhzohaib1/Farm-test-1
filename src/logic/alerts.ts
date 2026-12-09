@@ -8,6 +8,10 @@ import { quarantineState } from './quarantine'
 import { eidSoon, readyForBreeding, readyToSell } from './readiness'
 import { billsDue, dryOffDue, heatWatch, lowYield, mastitisDue, pregChecksDue, tickSprayDue } from './dairy'
 import { isCattle } from '../db/types'
+import { fmtDate } from '../lib/dates'
+import { feedLow } from './feed'
+import { wagesDue } from './staff'
+import { withdrawals } from './withdrawal'
 
 export type Level = 'red' | 'amber' | 'green'
 
@@ -41,6 +45,10 @@ export interface Alert {
     | 'tick_due'
     | 'low_milk'
     | 'bills_due'
+    | 'withdrawal_milk'
+    | 'withdrawal_meat'
+    | 'feed_low'
+    | 'wages_due'
   params: Record<string, string | number>
   tags?: string[]
   link: string
@@ -179,6 +187,27 @@ export function computeAlerts(data: FarmData, now: ISODate): Alert[] {
   const bills = billsDue(data, now)
   if (bills.length) {
     out.push({ id: 'bills', level: 'amber', kind: 'bills_due', params: { n: bills.length }, tags: bills.map((c) => c.name), link: '/customers' })
+  }
+
+  // Medicine withdrawal: milk or meat must not be sold yet
+  for (const w of withdrawals(data, now)) {
+    if (w.milkFrom && isCattle(w.animal.species) && w.animal.sex === 'F') {
+      out.push({ id: `wd-milk-${w.animal.id}`, level: 'red', kind: 'withdrawal_milk', params: { tag: w.animal.tag, d: fmtDate(w.milkFrom) }, link: `/animal/${w.animal.id}` })
+    }
+    if (w.meatFrom) {
+      out.push({ id: `wd-meat-${w.animal.id}`, level: 'amber', kind: 'withdrawal_meat', params: { tag: w.animal.tag, d: fmtDate(w.meatFrom) }, link: `/animal/${w.animal.id}` })
+    }
+  }
+
+  // Feed running out
+  for (const f of feedLow(data, now)) {
+    out.push({ id: `feed-${f.item.id}`, level: (f.daysLeft ?? 0) <= 3 ? 'red' : 'amber', kind: 'feed_low', params: { name: f.item.name, days: f.daysLeft ?? 0 }, link: `/feed/item/${f.item.id}` })
+  }
+
+  // Wages for last month still to pay
+  const wages = wagesDue(data, now)
+  if (wages.length) {
+    out.push({ id: 'wages', level: 'amber', kind: 'wages_due', params: { n: wages.length }, tags: wages.map((w) => w.name), link: '/staff' })
   }
 
   // Females ready to be put with a male

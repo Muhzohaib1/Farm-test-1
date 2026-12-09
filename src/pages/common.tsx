@@ -47,6 +47,7 @@ export function FormActions({
       <Btn onClick={onSave} disabled={!canSave || missing.length > 0 || busy}>
         ✓ {t('save')}
       </Btn>
+      {editing && <WhoEntered r={editing} />}
       {editing && table && canDelete(editing) && (
         <Btn
           kind="danger"
@@ -62,6 +63,21 @@ export function FormActions({
         </Btn>
       )}
     </div>
+  )
+}
+
+const when = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** "Added by … · Last changed by …" under a form that edits an existing record. */
+export function WhoEntered({ r }: { r: Base }) {
+  const { t } = useI18n()
+  if (!r.createdAt) return null
+  const changed = r.updatedAt - r.createdAt > 2000
+  return (
+    <p className="who muted small">
+      {r.createdBy ? t('added_by', { n: r.createdBy, t: when(r.createdAt) }) : t('added_on', { t: when(r.createdAt) })}
+      {changed && r.updatedBy && <><br />{t('changed_by', { n: r.updatedBy, t: when(r.updatedAt) })}</>}
+    </p>
   )
 }
 

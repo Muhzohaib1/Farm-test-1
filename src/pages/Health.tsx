@@ -69,6 +69,32 @@ export function Health() {
   )
 }
 
+
+/** Withdrawal time printed on the medicine box: days before milk or meat may be sold again. */
+function WithdrawalFields({ milk, meat, onMilk, onMeat, showMilk }: { milk: string; meat: string; onMilk: (v: string) => void; onMeat: (v: string) => void; showMilk: boolean }) {
+  const { t } = useI18n()
+  const quick = (value: string, set: (v: string) => void, opts: number[]) => (
+    <div className="chips">
+      {opts.map((n) => <button type="button" key={n} className={`chip${value === String(n) ? ' on' : ''}`} onClick={() => set(value === String(n) ? '' : String(n))}>{n === 0 ? t('none') : t('n_days_short', { n })}</button>)}
+    </div>
+  )
+  return (
+    <Card title={`⚠️ ${t('withdrawal')}`}>
+      <p className="muted small">{t('withdrawal_help')}</p>
+      {showMilk && (
+        <Field label={t('milk_withdrawal')}>
+          <NumIn value={milk} onChange={onMilk} placeholder={t('days', { n: '' }).trim()} />
+          {quick(milk, onMilk, [0, 3, 4, 5, 7])}
+        </Field>
+      )}
+      <Field label={t('meat_withdrawal')}>
+        <NumIn value={meat} onChange={onMeat} placeholder={t('days', { n: '' }).trim()} />
+        {quick(meat, onMeat, [0, 7, 14, 28])}
+      </Field>
+    </Card>
+  )
+}
+
 export function DewormForm() {
   const { t } = useI18n()
   const data = useFarm()
@@ -86,6 +112,8 @@ export function DewormForm() {
   const [whole, setWhole] = useState(editing ? editing.wholeHerd : !flaggedParam)
   const [ids, setIds] = useState<string[]>(editing?.animalIds ?? (flaggedParam ? flagged : []))
   const [cost, setCost] = useState(editing?.cost?.toString() ?? '')
+  const [milkDays, setMilkDays] = useState(editing?.milkDays?.toString() ?? '')
+  const [meatDays, setMeatDays] = useState(editing?.meatDays?.toString() ?? '')
 
   const herd = useHerdOn(date)
   const others = data.dewormings.filter((d) => d.id !== editing?.id)
@@ -96,7 +124,7 @@ export function DewormForm() {
 
   const save = () =>
     saved(async () => {
-      const rec = { date, product: product.trim(), group: group!, dose: dose || undefined, wholeHerd: whole, animalIds, cost: toNum(cost) }
+      const rec = { date, product: product.trim(), group: group!, dose: dose || undefined, wholeHerd: whole, animalIds, cost: toNum(cost), milkDays: toNum(milkDays) || undefined, meatDays: toNum(meatDays) || undefined }
       if (editing) await update('dewormings', editing.id, rec)
       else await add('dewormings', rec)
     })
@@ -136,6 +164,7 @@ export function DewormForm() {
         <TextIn value={dose} onChange={setDose} placeholder={t('dose_hint')} />
       </Field>
       <HerdPicker animals={herd} whole={whole} onWhole={setWhole} selected={ids} onSelected={setIds} />
+      <WithdrawalFields milk={milkDays} meat={meatDays} onMilk={setMilkDays} onMeat={setMeatDays} showMilk={animalIds.some((id) => { const a = data.animalsById.get(id); return !!a && isCattle(a.species) && a.sex === 'F' })} />
       <Field label={`${t('cost')} (${t('optional')})`}>
         <NumIn value={cost} onChange={setCost} />
       </Field>
@@ -418,12 +447,15 @@ export function TreatmentForm() {
   const [vet, setVet] = useState(editing?.vetVisit ?? false)
   const [cost, setCost] = useState(editing?.cost?.toString() ?? '')
   const [notes, setNotes] = useState(editing?.notes ?? '')
+  const [milkDays, setMilkDays] = useState(editing?.milkDays?.toString() ?? '')
+  const [meatDays, setMeatDays] = useState(editing?.meatDays?.toString() ?? '')
   const animals = editing ? data.animals : present
+  const picked1 = animalId ? data.animalsById.get(animalId) : undefined
   const allSymptoms = [...picked.map((s) => t(`sym_${s}` as Key)), symptoms.trim()].filter(Boolean).join(', ')
 
   const save = () =>
     saved(async () => {
-      const rec = { animalId: animalId!, date, symptoms: allSymptoms, medicine: medicine || undefined, vetVisit: vet, cost: toNum(cost), notes: notes || undefined }
+      const rec = { animalId: animalId!, date, symptoms: allSymptoms, medicine: medicine || undefined, vetVisit: vet, cost: toNum(cost), notes: notes || undefined, milkDays: toNum(milkDays) || undefined, meatDays: toNum(meatDays) || undefined }
       if (editing) await update('treatments', editing.id, rec)
       else await add('treatments', rec)
     })
@@ -443,6 +475,7 @@ export function TreatmentForm() {
         <TextIn value={symptoms} onChange={setSymptoms} />
       </Field>
       <Field label={t('medicine')}><TextIn value={medicine} onChange={setMedicine} /></Field>
+      {medicine.trim() && <WithdrawalFields milk={milkDays} meat={meatDays} onMilk={setMilkDays} onMeat={setMeatDays} showMilk={!!picked1 && isCattle(picked1.species) && picked1.sex === 'F'} />}
       <Toggle checked={vet} onChange={setVet} label={t('vet_visit')} />
       <Field label={t('cost')}><NumIn value={cost} onChange={setCost} /></Field>
       {cost && <p className="muted small">{fmtPKR(toNum(cost))} → {vet ? t('cat_vet') : t('cat_medicine')}</p>}
