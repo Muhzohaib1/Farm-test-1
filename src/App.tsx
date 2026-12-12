@@ -20,7 +20,7 @@ import { Quarantine } from './pages/Quarantine'
 import { DeathForm, ExpenseForm, SaleForm, ShearingForm, WeightForm } from './pages/Records'
 import { CustomerDetail, CustomerForm, Customers, Dairy, Deliveries, DeliveryForm, DryOffForm, MilkReport, MilkRound, PaymentForm } from './pages/Dairy'
 import { startSync } from './sync/sync'
-import { FeedCountForm, FeedInForm, FeedItemDetail, FeedItemForm, FeedStock } from './pages/Feed'
+import { FeedCountForm, FeedDetail, FeedSettingsForm, FeedStock } from './pages/Feed'
 import { Staff, WageForm, WorkerDetail, WorkerForm } from './pages/Staff'
 import { SummaryPage } from './pages/Summary'
 import { Activity } from './pages/Activity'
@@ -102,11 +102,9 @@ function Shell() {
           <Route path="/milk/report" element={<MilkReport />} />
           <Route path="/inbox" element={<Inbox />} />
           <Route path="/feed" element={<FeedStock />} />
-          <Route path="/feed/item/new" element={<FeedItemForm />} />
-          <Route path="/feed/item/:id" element={<FeedItemDetail />} />
-          <Route path="/feed/item/:id/edit" element={<FeedItemForm />} />
-          <Route path="/feed/in" element={<FeedInForm />} />
           <Route path="/feed/count" element={<FeedCountForm />} />
+          <Route path="/feed/:cat" element={<FeedDetail />} />
+          <Route path="/feed/:cat/settings" element={<FeedSettingsForm />} />
           <Route path="/staff" element={<Staff />} />
           <Route path="/worker/new" element={<WorkerForm />} />
           <Route path="/worker/:id" element={<WorkerDetail />} />

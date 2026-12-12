@@ -24,39 +24,53 @@ const farm = (p: Partial<RawData>) => {
   return buildData(raw, raw.animals)
 }
 const cow = (p: Partial<Animal> = {}): Animal => ({ ...base(), tag: `C-${n}`, species: 'cow', sex: 'F', breed: 'sahiwal', source: 'bought', status: 'on_farm', dob: '2021-01-01', lastCalved: '2026-10-01', ...p })
-const silage = (p: Partial<FeedItem> = {}): FeedItem => ({ ...base(), name: 'Silage', unit: 'bag', category: 'silage', perDay: 5, section: 'dairy', active: true, ...p })
 const worker = (p: Partial<Worker> = {}): Worker => ({ ...base(), name: 'Akbar', wage: 30000, start: '2026-10-16', section: 'shared', active: true, ...p })
 
 describe('feed stock', () => {
-  it('estimates stock from purchases and daily use, and resets on a count', () => {
-    const item = silage()
-    const bought = [{ ...base(), itemId: item.id, date: '2026-12-01', qty: 100, cost: 50000 }]
-    // 100 bought on the 1st, 5 a day for 8 days
-    expect(feedStock(item, farm({ feedItems: [item], feedIn: bought }), NOW)).toMatchObject({ stock: 60, daysLeft: 12 })
-    // counted 20 on the 7th → 20 − 2 days × 5 = 10, and actual use measured between counts
-    const counts = [
-      { ...base(), itemId: item.id, date: '2026-12-03', qty: 95 },
-      { ...base(), itemId: item.id, date: '2026-12-07', qty: 20 },
-    ]
-    const f = feedStock(item, farm({ feedItems: [item], feedIn: bought, feedCounts: counts }), NOW)
-    expect(f).toMatchObject({ stock: 10, daysLeft: 2, measuredPerDay: 18.8 })
-    const data = farm({ feedItems: [item], feedIn: bought, feedCounts: counts })
-    expect(feedLow(data, NOW).map((x) => x.item.name)).toEqual(['Silage'])
-    expect(computeAlerts(data, NOW).find((a) => a.kind === 'feed_low')).toMatchObject({ level: 'red', params: { days: 2 } })
+  const goat = (p: Partial<Animal> = {}): Animal => ({ ...base(), tag: `D-${n}`, species: 'goat', sex: 'F', breed: 'beetal', source: 'bought', status: 'on_farm', dob: '2023-01-01', ...p })
+  const bhoosa = (p: Partial<FeedItem> = {}): FeedItem => ({ ...base(), id: 'feed:bhoosa', name: 'Bhoosa', unit: 'kg', category: 'bhoosa', perDay: 0, section: 'shared', active: true, perCow: 8, perGoat: 1.5, ...p })
+  const buy = (date: string, qty: number, unit?: 'kg' | 'maund' | 'bag') => ({ ...base(), date, category: 'bhoosa' as const, amount: 1000, qty, qtyUnit: unit })
+
+  it('adds feed bought as an expense and takes off daily use from the next day', () => {
+    // 2 cows × 8 + 4 goats × 1.5 = 22 kg a day
+    const animals = [cow(), cow(), goat(), goat(), goat(), goat()]
+    const data = farm({ animals, feedItems: [bhoosa()], expenses: [buy('2026-12-01', 10, 'maund')] }) // 400 kg
+    expect(feedStock(data, 'bhoosa', '2026-12-01')).toMatchObject({ stock: 400, perDay: 22, daysLeft: 18 })
+    // 8 days later: 400 − 8 × 22
+    expect(feedStock(data, 'bhoosa', NOW)).toMatchObject({ stock: 224, daysLeft: 10 })
   })
 
-  it('counts feed bought and wages as running costs in the right business', () => {
-    const item = silage()
+  it('never goes below 0, and a new purchase starts again from what was bought', () => {
+    const data = farm({ animals: [cow()], feedItems: [bhoosa()], expenses: [buy('2026-12-01', 20), buy('2026-12-08', 2, 'bag')] }) // 20 kg, then 100 kg
+    // 8 kg a day: 12 left on the 2nd, 4 on the 3rd, empty on the 4th; bought 100 kg on the 8th; 8 kg used on the 9th
+    expect(feedStock(data, 'bhoosa', '2026-12-07')).toMatchObject({ stock: 0, emptySince: '2026-12-04' })
+    expect(feedStock(data, 'bhoosa', NOW)).toMatchObject({ stock: 92 })
+    expect(computeAlerts(farm({ animals: [cow()], feedItems: [bhoosa()], expenses: [buy('2026-12-01', 20)] }), NOW).find((a) => a.id === 'feed-bhoosa')).toMatchObject({ kind: 'feed_out', level: 'red' })
+  })
+
+  it('counts only animals on the farm each day, and a stock count resets the figure', () => {
+    const sold = cow({ status: 'sold', exitDate: '2026-12-05' })
+    const data = farm({
+      animals: [cow(), sold],
+      feedItems: [bhoosa()],
+      expenses: [buy('2026-12-01', 400)],
+      feedCounts: [{ ...base(), itemId: 'feed:bhoosa', date: '2026-12-07', qty: 300 }],
+    })
+    // 2nd–4th: 2 cows (16/day), 5th onwards 1 cow; count 300 on the 7th, then 2 days × 8
+    expect(feedStock(data, 'bhoosa', '2026-12-06')).toMatchObject({ stock: 400 - 3 * 16 - 2 * 8 })
+    expect(feedStock(data, 'bhoosa', NOW)).toMatchObject({ stock: 284, lastCount: { date: '2026-12-07', qty: 300 } })
+    expect(feedLow(data, NOW)).toEqual([])
+  })
+
+  it('still counts the cost of feed bought in the money pages, and wages as labour', () => {
     const w = worker()
     const data = farm({
-      feedItems: [item],
-      feedIn: [{ ...base(), itemId: item.id, date: '2026-12-01', qty: 10, cost: 5000 }],
+      expenses: [{ ...buy('2026-12-01', 10, 'maund'), amount: 5000, section: 'dairy' }],
       workers: [w],
       wagePayments: [{ ...base(), workerId: w.id, date: '2026-12-02', amount: 30000, kind: 'wage' }],
     })
     const s = summariseRange(ledger(data), '2026-12-01', '2026-12-31')
-    expect(s).toMatchObject({ running: 35000, byCategory: { silage: 5000, labour: 30000 } })
-    expect(ledger(data).find((e) => e.category === 'silage')?.section).toBe('dairy')
+    expect(s).toMatchObject({ running: 35000, byCategory: { bhoosa: 5000, labour: 30000 } })
   })
 })
 
@@ -132,7 +146,6 @@ describe('profit per cow and summary', () => {
     const a = cow()
     const b = cow()
     const dry = cow({ lastCalved: undefined })
-    const item = silage()
     const ali = { ...base(), name: 'Ali', rate: 200, billing: 'weekly' as const, active: true }
     const data = farm({
       animals: [a, b, dry],
@@ -142,8 +155,7 @@ describe('profit per cow and summary', () => {
       ],
       customers: [ali],
       deliveries: [{ ...base(), customerId: ali.id, date: NOW, litres: 10, rate: 200 }],
-      feedItems: [item],
-      feedIn: [{ ...base(), itemId: item.id, date: NOW, qty: 10, cost: 3000 }],
+      expenses: [{ ...base(), date: NOW, category: 'silage', amount: 3000, section: 'dairy', qty: 10, qtyUnit: 'bag' }],
       treatments: [{ ...base(), animalId: b.id, date: NOW, symptoms: 'x', vetVisit: true, cost: 500 }],
     })
     const p = cowProfit(data, ledger(data), NOW, NOW)

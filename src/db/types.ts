@@ -207,7 +207,7 @@ export interface Sale extends Base {
 
 /** Day-to-day costs of running the farm: taken off monthly profit. */
 export const RUNNING_CATEGORIES = [
-  'feed', 'silage', 'concentrate', 'straw', 'medicine', 'vet', 'ai', 'labour', 'rent', 'electricity', 'equipment', 'transport', 'other',
+  'feed', 'silage', 'concentrate', 'straw', 'bhoosa', 'khal', 'choker', 'medicine', 'vet', 'ai', 'labour', 'rent', 'electricity', 'equipment', 'transport', 'other',
 ] as const
 /** Big one-time purchases for the farm. Only land is kept out of monthly profit; the rest count as a cost in the month they are paid. */
 export const CAPITAL_CATEGORIES = ['land', 'building', 'machinery', 'water', 'fencing', 'vehicle', 'capital_other'] as const
@@ -231,7 +231,14 @@ export interface Expense extends Base {
   note?: string
   hasPhoto?: boolean // invoice photo stored in `photos` under the same id
   section?: Section // missing = goats & sheep (records made before the dairy)
+  qty?: number // feed: how much was bought (adds to feed stock)
+  qtyUnit?: QtyUnit
 }
+
+/** Units feed is bought in. Stock is kept in kg: 1 maund = 40 kg, a bag = the feed's bag weight. */
+export const QTY_UNITS = ['kg', 'maund', 'bag'] as const
+export type QtyUnit = (typeof QTY_UNITS)[number]
+export const KG_PER_MAUND = 40
 
 /** Cattle: seen on heat. The next heat is expected about 21 days later. */
 export interface Heat extends Base {
@@ -294,17 +301,26 @@ export interface Payment extends Base {
 
 export const FEED_UNITS = ['kg', 'maund', 'bag', 'bale', 'trolley'] as const
 export type FeedUnit = (typeof FEED_UNITS)[number]
-export const FEED_CATEGORIES = ['feed', 'silage', 'concentrate', 'straw'] as const
+/** Expense categories that are feed: buying them with a quantity adds to that feed's stock. */
+export const FEED_CATEGORIES = ['bhoosa', 'silage', 'concentrate', 'khal', 'choker', 'feed', 'straw'] as const
 export type FeedCategory = (typeof FEED_CATEGORIES)[number]
 
-/** A kind of feed kept in stock, e.g. "Silage" in bags, about 6 bags a day. */
+/**
+ * Settings for one feed. Current records have id `feed:<category>` (one per feed
+ * category) and say how much each animal eats per day, in kg. Records made by the
+ * first version (random ids, `perDay` in `unit`) are no longer used for stock.
+ */
 export interface FeedItem extends Base {
   name: string
   unit: FeedUnit
   category: FeedCategory
-  perDay: number // usual amount used per day, in `unit`
+  perDay: number
   section: Section
   active: boolean
+  perCow?: number // kg per cow or buffalo per day
+  perGoat?: number // kg per goat per day
+  perSheep?: number // kg per sheep per day
+  bagKg?: number // weight of one bag, for purchases entered in bags (default 50)
 }
 
 /** Feed bought (adds to stock; its cost goes to the money pages). */

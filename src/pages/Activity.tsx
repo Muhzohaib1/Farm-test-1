@@ -32,9 +32,9 @@ function describe(t: T, data: FarmData, table: TableName, r: Row): { text: strin
     case 'deliveries': return { text: `🚚 ${cust(r.customerId)} ${r.litres} L${d}`, link: `/delivery${q}` }
     case 'payments': return { text: `💵 ${cust(r.customerId)} Rs ${r.amount}${d}`, link: `/payment${q}` }
     case 'customers': return { text: `👥 ${r.name}`, link: `/customer/${r.id}` }
-    case 'feedItems': return { text: `🌾 ${r.name}`, link: `/feed/item/${r.id}` }
-    case 'feedIn': return { text: `🛒 ${data.feedItems.find((i) => i.id === r.itemId)?.name ?? ''} +${r.qty}${d}`, link: `/feed/in${q}` }
-    case 'feedCounts': return { text: `🔢 ${data.feedItems.find((i) => i.id === r.itemId)?.name ?? ''} ${r.qty}${d}`, link: `/feed/count${q}` }
+    case 'feedItems': return { text: `⚙️ ${r.name}`, link: String(r.id).startsWith('feed:') ? `/feed/${String(r.id).slice(5)}` : undefined }
+    case 'feedIn': return { text: `🛒 ${data.feedItems.find((i) => i.id === r.itemId)?.name ?? ''} +${r.qty}${d}` }
+    case 'feedCounts': return { text: `🔢 ${String(r.itemId).startsWith('feed:') ? t(`cat_${String(r.itemId).slice(5)}` as Key) : ''} ${r.qty} kg${d}`, link: `/feed/count${q}` }
     case 'workers': return { text: `👷 ${r.name}`, link: `/worker/${r.id}` }
     case 'wagePayments': return { text: `💵 ${data.workers.find((w) => w.id === r.workerId)?.name ?? ''} Rs ${r.amount}${d}`, link: `/wage${q}` }
     case 'heats': return { text: `🔥 ${tag(r.animalId)}${d}`, link: `/health/heat${q}` }

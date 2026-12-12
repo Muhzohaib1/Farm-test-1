@@ -9,7 +9,7 @@ import { eidSoon, readyForBreeding, readyToSell } from './readiness'
 import { billsDue, dryOffDue, heatWatch, lowYield, mastitisDue, pregChecksDue, tickSprayDue } from './dairy'
 import { isCattle } from '../db/types'
 import { fmtDate } from '../lib/dates'
-import { feedLow } from './feed'
+import { feedLow, feedName } from './feed'
 import { wagesDue } from './staff'
 import { withdrawals } from './withdrawal'
 
@@ -48,6 +48,7 @@ export interface Alert {
     | 'withdrawal_milk'
     | 'withdrawal_meat'
     | 'feed_low'
+    | 'feed_out'
     | 'wages_due'
   params: Record<string, string | number>
   tags?: string[]
@@ -201,7 +202,10 @@ export function computeAlerts(data: FarmData, now: ISODate): Alert[] {
 
   // Feed running out
   for (const f of feedLow(data, now)) {
-    out.push({ id: `feed-${f.item.id}`, level: (f.daysLeft ?? 0) <= 3 ? 'red' : 'amber', kind: 'feed_low', params: { name: f.item.name, days: f.daysLeft ?? 0 }, link: `/feed/item/${f.item.id}` })
+    out.push({
+      id: `feed-${f.category}`, level: (f.daysLeft ?? 0) <= 3 ? 'red' : 'amber', kind: f.stock === 0 ? 'feed_out' : 'feed_low',
+      params: { name: feedName(f.category), days: f.daysLeft ?? 0 }, link: `/feed/${f.category}`,
+    })
   }
 
   // Wages for last month still to pay

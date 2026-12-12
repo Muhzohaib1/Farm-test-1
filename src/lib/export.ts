@@ -98,8 +98,8 @@ export function buildSheets(data: FarmData): Sheet[] {
     },
     {
       name: 'Expenses',
-      headers: ['Date', 'Business', 'Type', 'Category', 'Amount (PKR)', 'Note', 'Invoice photo in app'],
-      rows: byDate(data.expenses).map((x) => [d(x.date), SECTION_NAME[x.section ?? 'small'], x.category === 'land' ? 'Investment (land)' : expenseKind(x.category) === 'capital' ? 'Big purchase (cost)' : 'Running cost', x.category, x.amount, x.note, x.hasPhoto ? 'yes' : '']),
+      headers: ['Date', 'Business', 'Type', 'Category', 'Amount (PKR)', 'Quantity', 'Unit', 'Note', 'Invoice photo in app'],
+      rows: byDate(data.expenses).map((x) => [d(x.date), SECTION_NAME[x.section ?? 'small'], x.category === 'land' ? 'Investment (land)' : expenseKind(x.category) === 'capital' ? 'Big purchase (cost)' : 'Running cost', x.category, x.amount, x.qty, x.qtyUnit, x.note, x.hasPhoto ? 'yes' : '']),
     },
     {
       name: 'Milk',
@@ -137,25 +137,14 @@ export function buildSheets(data: FarmData): Sheet[] {
       rows: byDate(data.tickSprays).map((x) => [d(x.date), x.product, x.wholeHerd ? 'yes' : '', tags(x.animalIds), x.cost]),
     },
     {
-      name: 'Feed items',
-      headers: ['Feed', 'Type', 'Unit', 'Usual use per day', 'Business', 'In use'],
-      rows: data.feedItems.map((x) => [x.name, x.category, x.unit, x.perDay, SECTION_NAME[x.section], x.active ? 'yes' : '']),
-    },
-    {
-      name: 'Feed bought',
-      headers: ['Date', 'Feed', 'Quantity', 'Unit', 'Cost (PKR)', 'Note'],
-      rows: byDate(data.feedIn).map((x) => {
-        const i = data.feedItems.find((f) => f.id === x.itemId)
-        return [d(x.date), i?.name, x.qty, i?.unit, x.cost, x.note]
-      }),
+      name: 'Feed use per day',
+      headers: ['Feed', 'kg per cow/buffalo', 'kg per goat', 'kg per sheep', 'Bag weight (kg)', 'In use'],
+      rows: data.feedItems.filter((x) => x.id.startsWith('feed:')).map((x) => [x.name, x.perCow, x.perGoat, x.perSheep, x.bagKg, x.active ? 'yes' : '']),
     },
     {
       name: 'Feed counts',
-      headers: ['Date', 'Feed', 'In stock', 'Unit'],
-      rows: byDate(data.feedCounts).map((x) => {
-        const i = data.feedItems.find((f) => f.id === x.itemId)
-        return [d(x.date), i?.name, x.qty, i?.unit]
-      }),
+      headers: ['Date', 'Feed', 'In stock (kg)'],
+      rows: byDate(data.feedCounts).map((x) => [d(x.date), data.feedItems.find((f) => f.id === x.itemId)?.name ?? x.itemId.replace(/^feed:/, ''), x.qty]),
     },
     {
       name: 'Workers',

@@ -1,4 +1,4 @@
-import { isCattle, type Animal, type BillingCycle, type Customer, type Delivery, type ISODate, type MilkRecord, type Payment } from '../db/types'
+import { FEED_CATEGORIES, isCattle, type Animal, type BillingCycle, type Customer, type Delivery, type ISODate, type MilkRecord, type Payment } from '../db/types'
 import { addDays, daysBetween, maxDate, parse, toISO } from '../lib/dates'
 import { openPregnancies } from './breeding'
 import { isPresent, type FarmData } from './data'
@@ -302,7 +302,7 @@ export function milkReport(data: Pick<FarmData, 'milk' | 'deliveries' | 'payment
 
 /* ---------- profit per cow (estimate) ---------- */
 
-const FEED_CATS = new Set(['feed', 'silage', 'concentrate', 'straw'])
+const FEED_CATS = new Set<string>(FEED_CATEGORIES)
 
 /**
  * For each cow or buffalo that gave milk between two dates:

@@ -2,15 +2,15 @@ import { useState } from 'react'
 import { AnimalPicker, Btn, Choice, DateField, Field, HerdPicker, NumIn, Page, Req, TextArea, TextIn, Warning, toast, toNum } from '../components/ui'
 import { useFarm, usePhoto } from '../data'
 import { add, batch, tbl, update, uuid } from '../db/db'
-import { CAPITAL_CATEGORIES, DEATH_CAUSES, RUNNING_CATEGORIES, SALE_REASONS, expenseKind, isCattle, type DeathCause, type ExpenseCategory, type ExpenseKind, type SaleReason, type Section } from '../db/types'
+import { CAPITAL_CATEGORIES, DEATH_CAUSES, EXPENSE_CATEGORIES, FEED_CATEGORIES, QTY_UNITS, RUNNING_CATEGORIES, type QtyUnit, SALE_REASONS, expenseKind, isCattle, type DeathCause, type ExpenseCategory, type ExpenseKind, type SaleReason, type Section } from '../db/types'
 import { useI18n } from '../i18n'
 import { fmtDate, today } from '../lib/dates'
+import { DEFAULT_BAG_KG, feedSettings, isFeedCategory, toKg } from '../logic/feed'
+import { kgText } from './Feed'
 import { withdrawalOf, withdrawals } from '../logic/withdrawal'
 import { fmtAge } from '../lib/format'
 import { compressImage } from '../lib/image'
 import { FormActions, useEditing, useHerdOn, useParam, usePresent, useSaved } from './common'
-
-const FEED_CATS = new Set<string>(['feed', 'silage', 'concentrate', 'straw'])
 
 export function DeathForm() {
   const { t } = useI18n()
@@ -209,9 +209,20 @@ export function ExpenseForm() {
   const saved = useSaved()
   const existingPhoto = usePhoto(editing?.hasPhoto ? editing.id : undefined)
   const kindParam = useParam('kind')
+  const feedOnly = useParam('feed') === '1'
+  const categoryParam = useParam('category')
   const [kind, setKind] = useState<ExpenseKind>(editing ? expenseKind(editing.category) : kindParam === 'capital' ? 'capital' : 'running')
-  const [category, setCategory] = useState<ExpenseCategory | undefined>(editing?.category)
+  const [category, setCategory] = useState<ExpenseCategory | undefined>(
+    editing?.category ?? ((EXPENSE_CATEGORIES as readonly string[]).includes(categoryParam ?? '') ? (categoryParam as ExpenseCategory) : undefined),
+  )
   const farm = useFarm()
+  const isFeed = !!category && isFeedCategory(category)
+  // The unit last used for this feed, so the usual one is already picked.
+  const lastUnit = (c?: ExpenseCategory) => [...farm.expenses].filter((x) => x.category === c && x.qtyUnit).sort((a, b) => b.createdAt - a.createdAt)[0]?.qtyUnit
+  const [qty, setQty] = useState(editing?.qty?.toString() ?? '')
+  const [qtyUnit, setQtyUnit] = useState<QtyUnit | undefined>(editing?.qtyUnit)
+  const unit = qtyUnit ?? lastUnit(category) ?? 'maund'
+  const bagKg = isFeed ? feedSettings(farm, category)?.bagKg ?? DEFAULT_BAG_KG : DEFAULT_BAG_KG
   const hasDairy = farm.animals.some((a) => isCattle(a.species))
   const [section, setSection] = useState<Section | undefined>(editing ? editing.section ?? 'small' : hasDairy ? undefined : 'small')
   const [amount, setAmount] = useState(editing?.amount?.toString() ?? '')
@@ -240,7 +251,8 @@ export function ExpenseForm() {
       batch(async () => {
         const id = editing?.id ?? uuid()
         const hasPhoto = photo === undefined ? !!editing?.hasPhoto : !!photo
-        const rec = { category: category!, amount: toNum(amount)!, date, note: note || undefined, hasPhoto, section: section ?? 'small' }
+        const q = isFeed ? toNum(qty) : undefined
+        const rec = { category: category!, amount: toNum(amount)!, date, note: note || undefined, hasPhoto, section: section ?? 'small', qty: q, qtyUnit: q ? unit : undefined }
         if (editing) await update('expenses', id, rec)
         else await add('expenses', { id, ...rec })
         if (photo) {
@@ -282,10 +294,16 @@ export function ExpenseForm() {
           value={category}
           onChange={setCategory}
           cols={2}
-          options={(kind === 'capital' ? CAPITAL_CATEGORIES : RUNNING_CATEGORIES).map((c) => ({ value: c, label: t(`cat_${c}`) }))}
+          options={(kind === 'capital' ? CAPITAL_CATEGORIES : feedOnly && !editing ? FEED_CATEGORIES : RUNNING_CATEGORIES).map((c) => ({ value: c, label: t(`cat_${c}`) }))}
         />
       </Field>
-      {category && FEED_CATS.has(category) && <p className="info-box">🌾 {t('feed_expense_tip')}</p>}
+      {isFeed && (
+        <Field label={t('feed_qty')} hint={t('feed_qty_help')}>
+          <NumIn decimal value={qty} onChange={setQty} />
+          <Choice value={unit} onChange={setQtyUnit} cols={3} options={QTY_UNITS.map((u) => ({ value: u, label: u === 'bag' ? `${t('unit_bag')} (${bagKg} kg)` : t(`unit_${u}`) }))} />
+          {toNum(qty) ? <span className="muted small">= {kgText(t, toKg(toNum(qty)!, unit, bagKg))} → {t('added_to_stock')}</span> : null}
+        </Field>
+      )}
       {category === 'labour' && <p className="info-box">👷 {t('labour_expense_tip')}</p>}
       {kind === 'capital' && <p className="muted small">📊 {t(category === 'land' ? 'land_note' : 'big_cost_note')}</p>}
       {kind === 'capital' && <p className="muted small">🐑 {t('animals_bought_note')}</p>}

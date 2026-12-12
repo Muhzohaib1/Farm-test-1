@@ -31,7 +31,7 @@ const HEALTH: Item[] = [
   { to: '/health/ticks', icon: '🕷️', k: 'rec_ticks' },
 ]
 const FARM: Item[] = [
-  { to: '/feed/in', icon: '🛒', k: 'feed_bought' },
+  { to: '/expense?feed=1', icon: '🛒', k: 'feed_bought' },
   { to: '/feed/count', icon: '🔢', k: 'feed_count' },
   { to: '/wage', icon: '👷', k: 'pay_worker' },
 ]

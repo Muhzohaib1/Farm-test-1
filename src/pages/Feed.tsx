@@ -1,16 +1,20 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Card, Choice, DateField, Empty, Field, NumIn, Page, Req, TextIn, Toggle, toast, toNum } from '../components/ui'
+import { Card, Choice, DateField, Empty, Field, NumIn, Page, Req, Toggle, toast, toNum } from '../components/ui'
 import { useFarm } from '../data'
 import { add, update } from '../db/db'
-import { FEED_CATEGORIES, FEED_UNITS, isCattle, type FeedCategory, type FeedUnit, type Section } from '../db/types'
+import { FEED_CATEGORIES, KG_PER_MAUND, QTY_UNITS, type FeedCategory, type QtyUnit } from '../db/types'
 import { useI18n, type T } from '../i18n'
-import { feedStock, FEED_LOW_DAYS } from '../logic/feed'
+import { DEFAULT_BAG_KG, FEED_LOW_DAYS, allFeedStock, dailyUse, feedName, feedSettings, feedSettingsId, feedStock, herdOn, isFeedCategory, toKg } from '../logic/feed'
 import { addDays, fmtDate, today } from '../lib/dates'
 import { fmtNum, fmtPKR } from '../lib/format'
 import { FormActions, useEditing, useParam, useSaved } from './common'
 
-export const qtyText = (t: T, n: number, unit: FeedUnit) => `${fmtNum(n)} ${t(`unit_${unit}`)}`
+/** "1,200 kg (30 maund)" */
+export function kgText(t: T, kg: number): string {
+  const m = kg / KG_PER_MAUND
+  return kg >= KG_PER_MAUND ? `${fmtNum(Math.round(kg))} kg (${fmtNum(Math.round(m * 10) / 10)} ${t('unit_maund')})` : `${fmtNum(Math.round(kg * 10) / 10)} kg`
+}
 
 function StockBar({ days }: { days?: number }) {
   if (days === undefined) return null
@@ -22,33 +26,30 @@ function StockBar({ days }: { days?: number }) {
   )
 }
 
-/* ---------- list ---------- */
+/* ---------- all feeds ---------- */
 
 export function FeedStock() {
   const { t } = useI18n()
   const data = useFarm()
   const now = today()
-  const items = data.feedItems
-    .map((i) => feedStock(i, data, now))
-    .sort((a, b) => Number(b.item.active) - Number(a.item.active) || (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999))
+  const list = useMemo(() => allFeedStock(data, now), [data, now])
+  const others = FEED_CATEGORIES.filter((c) => !list.some((f) => f.category === c))
   return (
-    <Page title={`🌾 ${t('feed_stock')}`} action={<Link to="/feed/item/new" className="icon-btn add" aria-label={t('add_feed_item')}>＋</Link>}>
-      {items.length > 0 && (
-        <div className="row-actions">
-          <Link to="/feed/in" className="btn btn-primary">🛒 {t('feed_bought')}</Link>
-          <Link to="/feed/count" className="btn btn-secondary">🔢 {t('feed_count')}</Link>
-        </div>
-      )}
+    <Page title={`🌾 ${t('feed_stock')}`}>
+      <div className="row-actions">
+        <Link to="/expense?feed=1" className="btn btn-primary">🛒 {t('feed_bought')}</Link>
+        <Link to="/feed/count" className="btn btn-secondary">🔢 {t('feed_count')}</Link>
+      </div>
       <p className="muted small">{t('feed_help')}</p>
-      {items.length ? (
+      {list.length ? (
         <div className="list">
-          {items.map((f) => (
-            <Link key={f.item.id} to={`/feed/item/${f.item.id}`} className={`list-row feed-row${f.item.active ? '' : ' muted'}`}>
+          {list.map((f) => (
+            <Link key={f.category} to={`/feed/${f.category}`} className="list-row feed-row">
               <span className="grow">
-                <b>{f.item.name}</b>
+                <b>{feedName(f.category)}</b>
                 <span className="sub">
-                  {t('in_stock')}: <b>{qtyText(t, f.stock, f.item.unit)}</b>
-                  {f.daysLeft !== undefined && ` · ${t('days_left', { n: f.daysLeft })}`}
+                  {t('in_stock')}: <b className={f.stock === 0 ? 'neg' : ''}>{kgText(t, f.stock)}</b>
+                  {f.stock === 0 && f.started ? ` · ${t('out_of_stock')}` : f.daysLeft !== undefined ? ` · ${t('days_left', { n: f.daysLeft })}` : ` · ${t('no_use_set')}`}
                 </span>
                 <StockBar days={f.daysLeft} />
               </span>
@@ -56,58 +57,84 @@ export function FeedStock() {
           ))}
         </div>
       ) : (
-        <Empty>{t('no_feed_items')}</Empty>
+        <Empty>{t('no_feed_yet')}</Empty>
       )}
-      <Link to="/feed/item/new" className="btn btn-secondary btn-block">＋ {t('add_feed_item')}</Link>
+      {others.length > 0 && (
+        <Card title={t('other_feeds')}>
+          <p className="muted small">{t('other_feeds_help')}</p>
+          <div className="chips wrap">
+            {others.map((c) => <Link key={c} to={`/feed/${c}/settings`} className="chip">⚙️ {feedName(c)}</Link>)}
+          </div>
+        </Card>
+      )}
     </Page>
   )
 }
 
-/* ---------- one feed: stock and history ---------- */
+/* ---------- one feed ---------- */
 
-export function FeedItemDetail() {
+export function FeedDetail() {
   const { t } = useI18n()
   const data = useFarm()
-  const { id } = useParams()
-  const item = data.feedItems.find((i) => i.id === id)
-  if (!item) return <Page title="?"><Empty /></Page>
+  const { cat } = useParams()
   const now = today()
-  const f = feedStock(item, data, now)
+  if (!cat || !isFeedCategory(cat)) return <Page title="?"><Empty /></Page>
+  const f = feedStock(data, cat, now)
+  const s = f.settings
+  const h = herdOn(data.animals, now)
+  const parts = [
+    { n: h.cattle, rate: s?.perCow, label: t('cows_and_buffalo') },
+    { n: h.goats, rate: s?.perGoat, label: t('goat_pl') },
+    { n: h.sheep, rate: s?.perSheep, label: t('sheep_pl') },
+  ].filter((p) => p.n > 0 && p.rate)
+  const bagKg = s?.bagKg ?? DEFAULT_BAG_KG
   const history = [
-    ...data.feedIn.filter((x) => x.itemId === item.id).map((x) => ({ id: x.id, date: x.date, text: `🛒 +${qtyText(t, x.qty, item.unit)}`, extra: x.cost ? fmtPKR(x.cost) : '', link: `/feed/in?id=${x.id}` })),
-    ...data.feedCounts.filter((x) => x.itemId === item.id).map((x) => ({ id: x.id, date: x.date, text: `🔢 ${t('counted')}: ${qtyText(t, x.qty, item.unit)}`, extra: '', link: `/feed/count?id=${x.id}` })),
+    ...data.expenses.filter((x) => x.category === cat && x.qty).map((x) => ({
+      id: x.id, date: x.date, text: `🛒 +${kgText(t, toKg(x.qty!, x.qtyUnit, bagKg))}`, extra: fmtPKR(x.amount), link: `/expense?id=${x.id}`,
+    })),
+    ...data.feedCounts.filter((x) => x.itemId === feedSettingsId(cat)).map((x) => ({
+      id: x.id, date: x.date, text: `🔢 ${t('counted')}: ${kgText(t, x.qty)}`, extra: '', link: `/feed/count?id=${x.id}`,
+    })),
   ].sort((a, b) => (a.date < b.date ? 1 : -1))
+  const noQty = data.expenses.filter((x) => x.category === cat && !x.qty).length
   return (
-    <Page title={item.name} action={<Link to={`/feed/item/${item.id}/edit`} className="icon-btn" aria-label={t('edit')}>✎</Link>}>
+    <Page title={feedName(cat)} action={<Link to={`/feed/${cat}/settings`} className="icon-btn" aria-label={t('feed_settings')}>⚙️</Link>}>
       <Card>
         <div className="hero">
-          <span className="hero-num">{fmtNum(f.stock)}</span>
-          <span className="muted">{t(`unit_${item.unit}`)} {t('in_stock').toLowerCase()}</span>
+          <span className={`hero-num${f.stock === 0 ? ' neg' : ''}`}>{fmtNum(Math.round(f.stock))}</span>
+          <span className="muted">kg {t('in_stock').toLowerCase()}</span>
         </div>
+        {f.stock >= KG_PER_MAUND && <p className="muted">= {fmtNum(Math.round((f.stock / KG_PER_MAUND) * 10) / 10)} {t('unit_maund')}</p>}
         <StockBar days={f.daysLeft} />
-        {f.daysLeft !== undefined && (
-          <p>
-            {t('days_left', { n: f.daysLeft })} · {t('runs_out_about', { d: fmtDate(addDays(now, f.daysLeft)) })}
-          </p>
-        )}
-        <div className="kv"><span className="muted">{t('usual_use')}</span><span>{qtyText(t, item.perDay, item.unit)} / {t('day')}</span></div>
-        {f.measuredPerDay !== undefined && (
-          <div className="kv"><span className="muted">{t('measured_use')}</span><span>{qtyText(t, f.measuredPerDay, item.unit)} / {t('day')}</span></div>
-        )}
-        {f.lastCount && <div className="kv"><span className="muted">{t('last_counted')}</span><span>{fmtDate(f.lastCount.date)}</span></div>}
-        <p className="muted small">{t('feed_estimate_note')}</p>
-        <div className="row-actions">
-          <Link to={`/feed/in?item=${item.id}`} className="btn btn-primary">🛒 {t('feed_bought')}</Link>
-          <Link to={`/feed/count?item=${item.id}`} className="btn btn-secondary">🔢 {t('feed_count')}</Link>
-        </div>
+        {f.stock === 0 && f.started && <p className="neg"><b>{f.emptySince ? t('ran_out_on', { d: fmtDate(f.emptySince) }) : t('out_of_stock')}</b></p>}
+        {f.daysLeft !== undefined && f.stock > 0 && <p>{t('days_left', { n: f.daysLeft })} · {t('runs_out_about', { d: fmtDate(addDays(now, f.daysLeft)) })}</p>}
       </Card>
+      <Card title={t('daily_use')}>
+        {parts.length ? (
+          <>
+            {parts.map((p) => (
+              <div key={p.label} className="kv"><span className="muted">{p.n} {p.label} × {fmtNum(p.rate!)} kg</span><span>{fmtNum(Math.round(p.n * p.rate! * 10) / 10)} kg</span></div>
+            ))}
+            <div className="kv"><b>{t('total_per_day')}</b><b>{kgText(t, f.perDay)}</b></div>
+          </>
+        ) : (
+          <p className="muted">{t('no_use_set_help')}</p>
+        )}
+        <Link to={`/feed/${cat}/settings`} className="btn btn-secondary btn-block">⚙️ {t('set_daily_use')}</Link>
+        <p className="muted small">{t('feed_auto_note')}</p>
+      </Card>
+      <div className="row-actions">
+        <Link to={`/expense?category=${cat}`} className="btn btn-primary">🛒 {t('feed_bought')}</Link>
+        <Link to={`/feed/count?cat=${cat}`} className="btn btn-secondary">🔢 {t('feed_count')}</Link>
+      </div>
       <Card title={t('history')}>
+        {noQty > 0 && <p className="muted small">⚠️ {t('feed_no_qty', { n: noQty })}</p>}
         {history.length ? (
           <div className="list">
-            {history.map((h) => (
-              <Link key={h.id} to={h.link} className="list-row">
-                <span className="grow"><span className="muted small">{fmtDate(h.date)}</span><span className="sub">{h.text}</span></span>
-                <b>{h.extra}</b>
+            {history.map((x) => (
+              <Link key={x.id} to={x.link} className="list-row">
+                <span className="grow"><span className="muted small">{fmtDate(x.date)}</span><span className="sub">{x.text}</span></span>
+                <b>{x.extra}</b>
               </Link>
             ))}
           </div>
@@ -117,88 +144,46 @@ export function FeedItemDetail() {
   )
 }
 
-/* ---------- add / edit a feed ---------- */
+/* ---------- daily use per animal ---------- */
 
-export function FeedItemForm() {
+export function FeedSettingsForm() {
   const { t } = useI18n()
   const data = useFarm()
   const nav = useNavigate()
-  const { id } = useParams()
-  const editing = id ? data.feedItems.find((i) => i.id === id) : undefined
-  const hasCattle = data.animals.some((a) => isCattle(a.species))
-  const [name, setName] = useState(editing?.name ?? '')
-  const [category, setCategory] = useState<FeedCategory | undefined>(editing?.category)
-  const [unit, setUnit] = useState<FeedUnit | undefined>(editing?.unit)
-  const [perDay, setPerDay] = useState(editing?.perDay?.toString() ?? '')
-  const [section, setSection] = useState<Section | undefined>(editing?.section ?? (hasCattle ? undefined : 'small'))
-  const [active, setActive] = useState(editing?.active ?? true)
-  const missing = [!name.trim() && t('feed_name'), !category && t('category'), !unit && t('unit'), toNum(perDay) === undefined && t('usual_use'), !section && t('business')].filter((x): x is string => !!x)
+  const { cat } = useParams()
+  const c = cat && isFeedCategory(cat) ? cat : undefined
+  const s = c ? feedSettings(data, c) : undefined
+  const h = herdOn(data.animals, today())
+  const [perCow, setPerCow] = useState(s?.perCow?.toString() ?? '')
+  const [perGoat, setPerGoat] = useState(s?.perGoat?.toString() ?? '')
+  const [perSheep, setPerSheep] = useState(s?.perSheep?.toString() ?? '')
+  const [bagKg, setBagKg] = useState((s?.bagKg ?? DEFAULT_BAG_KG).toString())
+  const [active, setActive] = useState(s?.active ?? true)
+  if (!c) return <Page title="?"><Empty /></Page>
+  const draft = { perCow: toNum(perCow), perGoat: toNum(perGoat), perSheep: toNum(perSheep) }
+  const total = dailyUse({ ...(s ?? {}), ...draft } as never, h)
   const save = async () => {
-    const rec = { name: name.trim(), category: category!, unit: unit!, perDay: toNum(perDay)!, section: section!, active }
-    if (editing) await update('feedItems', editing.id, rec)
-    else await add('feedItems', rec)
+    const rec = { ...draft, bagKg: toNum(bagKg) || DEFAULT_BAG_KG, active }
+    if (s) await update('feedItems', s.id, rec)
+    else await add('feedItems', { id: feedSettingsId(c), name: feedName(c), unit: 'kg', category: c, perDay: 0, section: 'shared', ...rec })
     toast(t('saved'))
     nav(-1)
   }
-  const suggestions = ['Silage', 'Wanda (concentrate)', 'Bhoosa (wheat straw)', 'Green fodder', 'Khal (oil cake)', 'Choker (bran)']
-  return (
-    <Page title={editing ? editing.name : t('add_feed_item')}>
-      <Field label={<Req>{t('feed_name')}</Req>}>
-        <TextIn value={name} onChange={setName} />
-        {!editing && (
-          <div className="chips wrap">
-            {suggestions.map((s) => <button type="button" key={s} className={`chip${s === name ? ' on' : ''}`} onClick={() => setName(s)}>{s}</button>)}
-          </div>
-        )}
-      </Field>
-      <Field label={<Req>{t('category')}</Req>}>
-        <Choice value={category} onChange={setCategory} cols={2} options={FEED_CATEGORIES.map((c) => ({ value: c, label: t(`cat_${c}`) }))} />
-      </Field>
-      <Field label={<Req>{t('unit')}</Req>}>
-        <Choice value={unit} onChange={setUnit} cols={3} options={FEED_UNITS.map((u) => ({ value: u, label: t(`unit_${u}`) }))} />
-      </Field>
-      <Field label={<Req>{t('usual_use')}</Req>} hint={t('usual_use_help')}>
-        <NumIn decimal value={perDay} onChange={setPerDay} placeholder={unit ? t(`unit_${unit}`) : ''} />
-      </Field>
-      {hasCattle && (
-        <Field label={<Req>{t('business')}</Req>}>
-          <Choice value={section} onChange={setSection} cols={3} options={(['dairy', 'small', 'shared'] as const).map((x) => ({ value: x, label: t(`sec_${x}`) }))} />
-        </Field>
-      )}
-      {editing && <Toggle checked={active} onChange={setActive} label={t('feed_in_use')} />}
-      <FormActions onSave={() => void save()} missing={missing} editing={editing} table="feedItems" />
-    </Page>
+  const row = (label: string, n: number, value: string, set: (v: string) => void) => (
+    <Field label={`${label} (${t('kg_per_day')})`} hint={n ? t('on_farm_now', { n }) : t('none_on_farm')}>
+      <NumIn decimal value={value} onChange={set} placeholder="kg" />
+    </Field>
   )
-}
-
-/* ---------- feed bought ---------- */
-
-export function FeedInForm() {
-  const { t } = useI18n()
-  const data = useFarm()
-  const editing = useEditing('feedIn')
-  const saved = useSaved()
-  const itemParam = useParam('item')
-  const [itemId, setItemId] = useState(editing?.itemId ?? itemParam)
-  const [date, setDate] = useState(editing?.date ?? today())
-  const [qty, setQty] = useState(editing?.qty?.toString() ?? '')
-  const [cost, setCost] = useState(editing?.cost?.toString() ?? '')
-  const [note, setNote] = useState(editing?.note ?? '')
-  const item = data.feedItems.find((i) => i.id === itemId)
-  const save = () =>
-    saved(async () => {
-      const rec = { itemId: itemId!, date, qty: toNum(qty)!, cost: toNum(cost), note: note || undefined }
-      if (editing) await update('feedIn', editing.id, rec)
-      else await add('feedIn', rec)
-    })
   return (
-    <Page title={`🛒 ${t('feed_bought')}`}>
-      <FeedPicker value={itemId} onChange={setItemId} />
-      <DateField label={<Req>{t('date')}</Req>} value={date} onChange={setDate} max={today()} />
-      <Field label={<Req>{t('quantity')}{item ? ` (${t(`unit_${item.unit}`)})` : ''}</Req>}><NumIn decimal value={qty} onChange={setQty} /></Field>
-      <Field label={t('cost')} hint={t('feed_cost_help')}><NumIn value={cost} onChange={setCost} /></Field>
-      <Field label={`${t('notes')} (${t('optional')})`}><TextIn value={note} onChange={setNote} /></Field>
-      <FormActions onSave={save} missing={[!item && t('feed'), !toNum(qty) && t('quantity')].filter((x): x is string => !!x)} editing={editing} table="feedIn" />
+    <Page title={`⚙️ ${feedName(c)}`}>
+      <p className="muted small">{t('feed_rates_help')}</p>
+      {row(t('per_cow'), h.cattle, perCow, setPerCow)}
+      {row(t('per_goat'), h.goats, perGoat, setPerGoat)}
+      {row(t('per_sheep'), h.sheep, perSheep, setPerSheep)}
+      <div className="info-box">🌾 {t('total_per_day')}: <b>{kgText(t, total)}</b></div>
+      <Field label={t('bag_weight')} hint={t('bag_weight_help')}><NumIn decimal value={bagKg} onChange={setBagKg} placeholder="kg" /></Field>
+      {s && <Toggle checked={active} onChange={setActive} label={t('feed_in_use')} />}
+      <FormActions onSave={() => void save()} />
     </Page>
   )
 }
@@ -210,41 +195,35 @@ export function FeedCountForm() {
   const data = useFarm()
   const editing = useEditing('feedCounts')
   const saved = useSaved()
-  const itemParam = useParam('item')
-  const [itemId, setItemId] = useState(editing?.itemId ?? itemParam)
+  const catParam = useParam('cat')
+  const initial = editing ? editing.itemId.replace(/^feed:/, '') : catParam
+  const [cat, setCat] = useState<FeedCategory | undefined>(initial && isFeedCategory(initial) ? initial : undefined)
   const [date, setDate] = useState(editing?.date ?? today())
   const [qty, setQty] = useState(editing?.qty?.toString() ?? '')
-  const item = data.feedItems.find((i) => i.id === itemId)
-  const est = item ? feedStock(item, data, date) : undefined
+  const [unit, setUnit] = useState<QtyUnit>('kg')
+  const bagKg = cat ? feedSettings(data, cat)?.bagKg ?? DEFAULT_BAG_KG : DEFAULT_BAG_KG
+  const est = cat ? feedStock(data, cat, date) : undefined
+  const kg = toNum(qty) !== undefined ? toKg(toNum(qty)!, unit, bagKg) : undefined
   const save = () =>
     saved(async () => {
-      const rec = { itemId: itemId!, date, qty: toNum(qty)! }
+      const rec = { itemId: feedSettingsId(cat!), date, qty: kg! }
       if (editing) await update('feedCounts', editing.id, rec)
       else await add('feedCounts', rec)
     })
   return (
     <Page title={`🔢 ${t('feed_count')}`}>
       <p className="muted small">{t('feed_count_help')}</p>
-      <FeedPicker value={itemId} onChange={setItemId} />
+      <Field label={<Req>{t('feed')}</Req>}>
+        <Choice value={cat} onChange={setCat} cols={2} options={FEED_CATEGORIES.map((c) => ({ value: c, label: feedName(c) }))} />
+      </Field>
       <DateField label={<Req>{t('date')}</Req>} value={date} onChange={setDate} max={today()} />
-      {est && !editing && <div className="info-box">{t('app_estimate')}: <b>{qtyText(t, est.stock, item!.unit)}</b></div>}
-      <Field label={<Req>{t('in_stock')}{item ? ` (${t(`unit_${item.unit}`)})` : ''}</Req>}><NumIn decimal value={qty} onChange={setQty} /></Field>
-      <FormActions onSave={save} missing={[!item && t('feed'), toNum(qty) === undefined && t('in_stock')].filter((x): x is string => !!x)} editing={editing} table="feedCounts" />
+      {est?.started && !editing && <div className="info-box">{t('app_estimate')}: <b>{kgText(t, est.stock)}</b></div>}
+      <Field label={<Req>{t('in_stock')}</Req>}>
+        <NumIn decimal value={qty} onChange={setQty} />
+        <Choice value={unit} onChange={setUnit} cols={3} options={QTY_UNITS.map((u) => ({ value: u, label: u === 'bag' ? `${t('unit_bag')} (${bagKg} kg)` : t(`unit_${u}`) }))} />
+      </Field>
+      {kg !== undefined && unit !== 'kg' && <p className="muted">= {kgText(t, kg)}</p>}
+      <FormActions onSave={save} missing={[!cat && t('feed'), kg === undefined && t('in_stock')].filter((x): x is string => !!x)} editing={editing} table="feedCounts" />
     </Page>
-  )
-}
-
-function FeedPicker({ value, onChange }: { value?: string; onChange: (id: string) => void }) {
-  const { t } = useI18n()
-  const data = useFarm()
-  const items = data.feedItems.filter((i) => i.active || i.id === value).sort((a, b) => a.name.localeCompare(b.name))
-  return (
-    <Field label={<Req>{t('feed')}</Req>}>
-      {items.length ? (
-        <Choice value={value} onChange={onChange} cols={2} options={items.map((i) => ({ value: i.id, label: i.name }))} />
-      ) : (
-        <Link to="/feed/item/new" className="btn btn-secondary btn-block">＋ {t('add_feed_item')}</Link>
-      )}
-    </Field>
   )
 }

@@ -4,7 +4,7 @@ import { addDays, daysBetween, maxDate } from '../lib/dates'
 import { openPregnancies } from './breeding'
 import { cowsInMilk, dayTotal, HEAT_CYCLE_DAYS, lastCalving, PREG_CHECK_DAYS, periodOf } from './dairy'
 import { isPresent, type FarmData } from './data'
-import { allFeedStock } from './feed'
+import { allFeedStock, feedName } from './feed'
 import { EID_UL_ADHA } from './readiness'
 import { nextPayday } from './staff'
 import { withdrawals } from './withdrawal'
@@ -48,9 +48,9 @@ export function upcoming(data: FarmData, now: ISODate, days = 7): Upcoming[] {
   }
 
   for (const f of allFeedStock(data, now)) {
-    if (f.daysLeft === undefined || f.daysLeft < 1 || !(data.feedIn.some((x) => x.itemId === f.item.id) || f.lastCount)) continue
+    if (f.daysLeft === undefined || f.daysLeft < 1 || !f.started) continue
     const d = addDays(now, f.daysLeft)
-    if (within(d)) out.push({ id: `f${f.item.id}`, date: d, icon: '🌾', key: 'up_feed_out', params: { name: f.item.name }, link: `/feed/item/${f.item.id}` })
+    if (within(d)) out.push({ id: `f${f.category}`, date: d, icon: '🌾', key: 'up_feed_out', params: { name: feedName(f.category) }, link: `/feed/${f.category}` })
   }
 
   for (const w of withdrawals(data, now)) {
