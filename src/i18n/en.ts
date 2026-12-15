@@ -802,6 +802,9 @@ export const en = {
   spread_this_month: 'Share counted this month',
   spread_still_to_come: 'Still to be counted in later months',
   spread_none_yet: 'Nothing spread yet. You can spread buildings, machinery and animals bought over several years.',
+  whole_year: 'whole year {y}',
+  by_category_year_help: 'Totals for the whole year: spread costs show every monthly share in this year added together. Tap a month in the table above to see just that month.',
+  by_category_month_help: 'Just this month. Tap the month again in the table above to go back to the whole year.',
 } as const
 
 export type Key = keyof typeof en

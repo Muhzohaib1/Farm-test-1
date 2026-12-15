@@ -146,7 +146,8 @@ export function Money() {
               </tbody>
             </table>
           </Card>
-          <Card title={t('by_category')}>
+          <Card title={`${t('by_category')} · ${month ? `${month.slice(5)}/${month.slice(0, 4)}` : t('whole_year', { y: year })}`}>
+            <p className="muted small">{month ? t('by_category_month_help') : t('by_category_year_help')}</p>
             {Object.keys(sum.byCategory).length ? (
               GROUPS.map((g) => {
                 const rows = Object.entries(sum.byCategory).filter(([c]) => groupOf(c) === g).sort((a, b) => b[1] - a[1])
