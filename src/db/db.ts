@@ -31,6 +31,8 @@ class FarmDB extends Dexie {
     this.version(2).stores(stores)
     // Version 3 adds feed stock and staff (feedItems, feedIn, feedCounts, workers, wagePayments).
     this.version(3).stores(stores)
+    // Version 4 adds farm-wide settings (e.g. how long to spread the cost of animals bought).
+    this.version(4).stores(stores)
   }
 }
 

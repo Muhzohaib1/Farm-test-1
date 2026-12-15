@@ -4,7 +4,7 @@ import { computeAlerts } from './alerts'
 import { cowProfit, milkId } from './dairy'
 import { buildData, type RawData } from './data'
 import { feedLow, feedStock } from './feed'
-import { ledger, summariseRange } from './finance'
+import { investmentRecovery, ledger, spread, summariseRange } from './finance'
 import { wageBalance, wageMonths, wagesDue } from './staff'
 import { todayChecklist, upcoming } from './upcoming'
 import { withdrawals } from './withdrawal'
@@ -17,7 +17,7 @@ const empty = (): RawData => ({
   animals: [], tagEvents: [], matings: [], births: [], dewormings: [], famacha: [], vaccineTypes: [],
   vaccinations: [], treatments: [], deaths: [], quarantine: [], weights: [], shearings: [], sales: [], expenses: [],
   heats: [], mastitis: [], tickSprays: [], milk: [], customers: [], deliveries: [], payments: [],
-  feedItems: [], feedIn: [], feedCounts: [], workers: [], wagePayments: [],
+  feedItems: [], feedIn: [], feedCounts: [], workers: [], wagePayments: [], settings: [],
 })
 const farm = (p: Partial<RawData>) => {
   const raw = { ...empty(), ...p }
@@ -166,5 +166,40 @@ describe('profit per cow and summary', () => {
     ])
     const s = farmSummary(data, '2026-12-07', '2026-12-13', NOW)
     expect(s).toMatchObject({ herd: 3, hasDairy: true, money: { income: 2000, running: 3500 } })
+  })
+})
+
+describe('spreading big costs', () => {
+  it('shares a cost equally over the months, the last share taking the rounding', () => {
+    const parts = spread(100000, '2026-11-20', 3)
+    expect(parts).toEqual([
+      { date: '2026-11-20', amount: 33333, n: 1 },
+      { date: '2026-12-01', amount: 33333, n: 2 },
+      { date: '2027-01-01', amount: 33334, n: 3 },
+    ])
+  })
+
+  it('spreads a building over 10 years in profit & loss', () => {
+    const data = farm({ expenses: [{ ...base(), date: '2026-01-15', category: 'building', amount: 1200000, spreadMonths: 120 }] })
+    const e = ledger(data)
+    expect(summariseRange(e, '2026-03-01', '2026-03-31').running).toBe(10000)
+    expect(summariseRange(e, '2026-01-01', '2026-12-31').running).toBe(120000)
+    expect(summariseRange(e, '2035-12-01', '2035-12-31').running).toBe(10000) // last month
+    expect(summariseRange(e, '2036-01-01', '2036-12-31').running).toBe(0)
+  })
+
+  it('spreads animals bought when the farm chooses to, charging the rest when one is sold', () => {
+    const kept = cow({ purchasePrice: 240000, purchaseDate: '2026-01-10' })
+    const sold = cow({ purchasePrice: 120000, purchaseDate: '2026-01-10', status: 'sold', exitDate: '2026-06-05' })
+    const raw = { animals: [kept, sold] }
+    // not spread: an investment, not a cost
+    expect(summariseRange(ledger(farm(raw)), '2026-01-01', '2026-01-31')).toMatchObject({ running: 0, livestock: 360000 })
+    const data = farm({ ...raw, settings: [{ ...base(), id: 'finance', animalSpreadMonths: 24 }] })
+    const e = ledger(data)
+    expect(summariseRange(e, '2026-01-01', '2026-01-31')).toMatchObject({ running: 10000 + 5000, livestock: 0 })
+    // sold in June: the 5 shares paid so far (25,000), the remaining 95,000 counted in June
+    expect(summariseRange(e, '2026-06-01', '2026-06-30').running).toBe(10000 + 95000)
+    expect(summariseRange(e, '2026-07-01', '2026-07-31').running).toBe(10000)
+    expect(investmentRecovery(e, '2026-12-31').invested).toBe(0)
   })
 })

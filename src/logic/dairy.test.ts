@@ -19,7 +19,7 @@ const empty = (): RawData => ({
   animals: [], tagEvents: [], matings: [], births: [], dewormings: [], famacha: [], vaccineTypes: [],
   vaccinations: [], treatments: [], deaths: [], quarantine: [], weights: [], shearings: [], sales: [], expenses: [],
   heats: [], mastitis: [], tickSprays: [], milk: [], customers: [], deliveries: [], payments: [],
-  feedItems: [], feedIn: [], feedCounts: [], workers: [], wagePayments: [],
+  feedItems: [], feedIn: [], feedCounts: [], workers: [], wagePayments: [], settings: [],
 })
 const farm = (p: Partial<RawData>) => {
   const raw = { ...empty(), ...p }

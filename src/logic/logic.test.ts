@@ -22,7 +22,7 @@ const empty = (): RawData => ({
   animals: [], tagEvents: [], matings: [], births: [], dewormings: [], famacha: [], vaccineTypes: [],
   vaccinations: [], treatments: [], deaths: [], quarantine: [], weights: [], shearings: [], sales: [], expenses: [],
   heats: [], mastitis: [], tickSprays: [], milk: [], customers: [], deliveries: [], payments: [],
-  feedItems: [], feedIn: [], feedCounts: [], workers: [], wagePayments: [],
+  feedItems: [], feedIn: [], feedCounts: [], workers: [], wagePayments: [], settings: [],
 })
 const farm = (p: Partial<RawData>) => {
   const raw = { ...empty(), ...p }
@@ -328,6 +328,6 @@ describe('stats and money', () => {
     expect(summarise(ledger(data), '2026-04')).toMatchObject({ running: 10000, profit: -10000 })
     expect(summarise(ledger(data), '2026-02')).toMatchObject({ running: 0, capital: 400000, profit: 0 })
     // all time: 100,000 income − 330,000 costs = a loss, so nothing earned back yet
-    expect(investmentRecovery(ledger(data))).toMatchObject({ invested: 400000, earned: 0, pct: 0 })
+    expect(investmentRecovery(ledger(data), '2026-12-31')).toMatchObject({ invested: 400000, earned: 0, pct: 0 })
   })
 })

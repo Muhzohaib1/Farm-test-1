@@ -233,6 +233,7 @@ export interface Expense extends Base {
   section?: Section // missing = goats & sheep (records made before the dairy)
   qty?: number // feed: how much was bought (adds to feed stock)
   qtyUnit?: QtyUnit
+  spreadMonths?: number // big purchase: cost shared equally over this many months, starting the month paid
 }
 
 /** Units feed is bought in. Stock is kept in kg: 1 maund = 40 kg, a bag = the feed's bag weight. */
@@ -361,6 +362,12 @@ export interface WagePayment extends Base {
   note?: string
 }
 
+/** Farm-wide settings, one record per id (e.g. 'finance'). */
+export interface FarmSettings extends Base {
+  /** Animals bought: purchase price shared over this many months (missing/0 = kept as an investment, not a cost). */
+  animalSpreadMonths?: number
+}
+
 export interface Tables {
   animals: Animal
   photos: Photo
@@ -390,6 +397,7 @@ export interface Tables {
   feedCounts: FeedCount
   workers: Worker
   wagePayments: WagePayment
+  settings: FarmSettings
 }
 export type TableName = keyof Tables
 
@@ -397,7 +405,7 @@ export const TABLE_NAMES: TableName[] = [
   'animals', 'photos', 'tagEvents', 'matings', 'births', 'dewormings', 'famacha', 'vaccineTypes',
   'vaccinations', 'treatments', 'deaths', 'quarantine', 'weights', 'shearings', 'sales', 'expenses',
   'heats', 'mastitis', 'tickSprays', 'milk', 'customers', 'deliveries', 'payments',
-  'feedItems', 'feedIn', 'feedCounts', 'workers', 'wagePayments',
+  'feedItems', 'feedIn', 'feedCounts', 'workers', 'wagePayments', 'settings',
 ]
 
 /** Fields supplied by the caller when creating a record. */

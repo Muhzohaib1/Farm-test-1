@@ -10,6 +10,7 @@ import { balance } from '../logic/dairy'
 import { isCattle, type Section } from '../db/types'
 import { CAPITAL_CATEGORIES, countsInProfit, expenseKind } from '../db/types'
 import { fmtDate, today } from '../lib/dates'
+import { useSpreadNow } from './Spread'
 import { fmtPKR } from '../lib/format'
 
 function compact(n: number) {
@@ -39,13 +40,15 @@ export function Money() {
   const entries = useMemo(() => forSection(all, section), [all, section])
   const owed = data.customers.reduce((s, c) => s + Math.max(0, balance(c.id, data)), 0)
   const thisYear = today().slice(0, 4)
-  const years = Array.from(new Set([thisYear, ...entries.map((e) => e.date.slice(0, 4))])).sort().reverse()
+  // spread costs reach into future years; only years up to this one are offered
+  const years = Array.from(new Set([thisYear, ...entries.map((e) => e.date.slice(0, 4))])).filter((y) => y <= thisYear).sort().reverse()
   const [year, setYear] = useState(thisYear)
   const [month, setMonth] = useState<string | null>(null)
   const months = useMemo(() => monthly(entries, year), [entries, year])
   const period = month ?? year
   const sum = summarise(entries, period)
-  const recovery = useMemo(() => investmentRecovery(entries), [entries])
+  const spreadNow = useSpreadNow()
+  const recovery = useMemo(() => investmentRecovery(entries, today()), [entries])
 
   const recent = [
     ...data.sales.map((s) => ({ id: s.id, date: s.date, text: `💰 ${data.animalsById.get(s.animalId)?.tag ?? '?'} · ${t(`reason_${s.reason}`)}`, amount: s.price, income: true, link: `/sale?id=${s.id}` })),
@@ -97,6 +100,21 @@ export function Money() {
               </div>
             </Card>
           )}
+          <Card title={`📆 ${t('spread_costs')}`}>
+            {spreadNow.list.length ? (
+              <>
+                <div className="kv"><span className="muted">{t('spread_this_month')}</span><b>{fmtPKR(spreadNow.thisMonth)}</b></div>
+                <div className="kv"><span className="muted">{t('spread_still_to_come')}</span><b>{fmtPKR(spreadNow.left)}</b></div>
+                {spreadNow.list.map((g) => (
+                  <div key={`${g.category}${g.label}`} className="kv small">
+                    <span>{t(`cat_${g.category}` as Key)}{g.label ? ` · ${g.label}` : ''}{g.n ? <span className="muted"> ({g.n}/{g.of})</span> : null}</span>
+                    <span>{fmtPKR(g.thisMonth)} / {t('month').toLowerCase()}</span>
+                  </div>
+                ))}
+              </>
+            ) : <p className="muted small">{t('spread_none_yet')}</p>}
+            <Link to="/money/spread" className="btn btn-secondary btn-block">⚙️ {t('spread_settings')}</Link>
+          </Card>
           {recovery.invested > 0 && (
             <Card title={t('invest_recovered')}>
               <div className="kv"><span className="muted">{t('invest_total')}</span><b>{fmtPKR(recovery.invested)}</b></div>

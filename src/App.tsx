@@ -24,6 +24,7 @@ import { FeedCountForm, FeedDetail, FeedSettingsForm, FeedStock } from './pages/
 import { Staff, WageForm, WorkerDetail, WorkerForm } from './pages/Staff'
 import { SummaryPage } from './pages/Summary'
 import { Activity } from './pages/Activity'
+import { SpreadPage } from './pages/Spread'
 
 function BottomNav() {
   const { t } = useI18n()
@@ -112,6 +113,7 @@ function Shell() {
           <Route path="/wage" element={<WageForm />} />
           <Route path="/summary" element={<SummaryPage />} />
           <Route path="/activity" element={<Activity />} />
+          <Route path="/money/spread" element={<SpreadPage />} />
           <Route path="/payment" element={<PaymentForm />} />
           <Route path="/death" element={<DeathForm />} />
           <Route path="/quarantine" element={<Quarantine />} />

@@ -7,6 +7,7 @@ import { useI18n } from '../i18n'
 import { fmtDate, today } from '../lib/dates'
 import { DEFAULT_BAG_KG, feedSettings, isFeedCategory, toKg } from '../logic/feed'
 import { kgText } from './Feed'
+import { SpreadChoice, SUGGESTED_SPREAD } from './Spread'
 import { withdrawalOf, withdrawals } from '../logic/withdrawal'
 import { fmtAge } from '../lib/format'
 import { compressImage } from '../lib/image'
@@ -219,6 +220,9 @@ export function ExpenseForm() {
   const isFeed = !!category && isFeedCategory(category)
   // The unit last used for this feed, so the usual one is already picked.
   const lastUnit = (c?: ExpenseCategory) => [...farm.expenses].filter((x) => x.category === c && x.qtyUnit).sort((a, b) => b.createdAt - a.createdAt)[0]?.qtyUnit
+  const [spreadMonths, setSpreadMonths] = useState<number | undefined>(editing ? editing.spreadMonths ?? 0 : undefined)
+  const canSpread = kind === 'capital' && !!category && category !== 'land'
+  const spreadValue = spreadMonths ?? (category ? SUGGESTED_SPREAD[category] ?? 0 : 0)
   const [qty, setQty] = useState(editing?.qty?.toString() ?? '')
   const [qtyUnit, setQtyUnit] = useState<QtyUnit | undefined>(editing?.qtyUnit)
   const unit = qtyUnit ?? lastUnit(category) ?? 'maund'
@@ -252,7 +256,7 @@ export function ExpenseForm() {
         const id = editing?.id ?? uuid()
         const hasPhoto = photo === undefined ? !!editing?.hasPhoto : !!photo
         const q = isFeed ? toNum(qty) : undefined
-        const rec = { category: category!, amount: toNum(amount)!, date, note: note || undefined, hasPhoto, section: section ?? 'small', qty: q, qtyUnit: q ? unit : undefined }
+        const rec = { category: category!, amount: toNum(amount)!, date, note: note || undefined, hasPhoto, section: section ?? 'small', qty: q, qtyUnit: q ? unit : undefined, spreadMonths: canSpread && spreadValue > 1 ? spreadValue : undefined }
         if (editing) await update('expenses', id, rec)
         else await add('expenses', { id, ...rec })
         if (photo) {
@@ -308,6 +312,11 @@ export function ExpenseForm() {
       {kind === 'capital' && <p className="muted small">📊 {t(category === 'land' ? 'land_note' : 'big_cost_note')}</p>}
       {kind === 'capital' && <p className="muted small">🐑 {t('animals_bought_note')}</p>}
       <Field label={<Req>{t('amount')}</Req>}><NumIn value={amount} onChange={setAmount} /></Field>
+      {canSpread && (
+        <Field label={t('spread_over')} hint={t('spread_over_help')}>
+          <SpreadChoice value={spreadValue} onChange={setSpreadMonths} amount={toNum(amount)} />
+        </Field>
+      )}
       <DateField label={<Req>{t('date')}</Req>} value={date} onChange={setDate} max={today()} />
       <Field label={`${t('notes')} (${t('optional')})`}><TextIn value={note} onChange={setNote} /></Field>
 
