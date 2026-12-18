@@ -1,5 +1,5 @@
 import { FEED_CATEGORIES, KG_PER_MAUND, type Animal, type FeedCategory, type FeedItem, type ISODate, type QtyUnit } from '../db/types'
-import { addDays } from '../lib/dates'
+import { addDays, daysBetween } from '../lib/dates'
 import { translate } from '../i18n/translate'
 import { presentOn, type FarmData } from './data'
 
@@ -21,23 +21,27 @@ export function toKg(qty: number, unit: QtyUnit | undefined, bagKg = DEFAULT_BAG
   return unit === 'maund' ? qty * KG_PER_MAUND : unit === 'bag' ? qty * bagKg : qty
 }
 
+/** Cows and buffalo younger than this count as calves for feed. */
+export const CALF_DAYS = 365
+
 /** Animals on the farm that day, counted the way feed rates are given. */
-export interface Herd { cattle: number; goats: number; sheep: number }
+export interface Herd { cattle: number; calves: number; goats: number; sheep: number }
 
 export function herdOn(animals: Animal[], date: ISODate): Herd {
-  const h = { cattle: 0, goats: 0, sheep: 0 }
+  const h = { cattle: 0, calves: 0, goats: 0, sheep: 0 }
   for (const a of animals) {
     if (!presentOn(a, date)) continue
     if (a.species === 'goat') h.goats++
     else if (a.species === 'sheep') h.sheep++
-    else h.cattle++
+    else if (a.dob && daysBetween(a.dob, date) < CALF_DAYS) h.calves++
+    else h.cattle++ // grown cows and buffalo, and any without a date of birth
   }
   return h
 }
 
 export function dailyUse(s: FeedItem | undefined, h: Herd): number {
   if (!s) return 0
-  return (s.perCow ?? 0) * h.cattle + (s.perGoat ?? 0) * h.goats + (s.perSheep ?? 0) * h.sheep
+  return (s.perCow ?? 0) * h.cattle + (s.perCalf ?? 0) * h.calves + (s.perGoat ?? 0) * h.goats + (s.perSheep ?? 0) * h.sheep
 }
 
 export interface FeedStock {

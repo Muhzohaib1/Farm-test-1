@@ -207,7 +207,7 @@ export interface Sale extends Base {
 
 /** Day-to-day costs of running the farm: taken off monthly profit. */
 export const RUNNING_CATEGORIES = [
-  'feed', 'silage', 'concentrate', 'straw', 'bhoosa', 'khal', 'choker', 'medicine', 'vet', 'ai', 'labour', 'rent', 'electricity', 'equipment', 'transport', 'other',
+  'feed', 'silage', 'concentrate', 'straw', 'bhoosa', 'khal', 'choker', 'calf_starter', 'medicine', 'vet', 'ai', 'labour', 'rent', 'electricity', 'equipment', 'transport', 'other',
 ] as const
 /** Big one-time purchases for the farm. Only land is kept out of monthly profit; the rest count as a cost in the month they are paid. */
 export const CAPITAL_CATEGORIES = ['land', 'building', 'machinery', 'water', 'fencing', 'vehicle', 'capital_other'] as const
@@ -303,7 +303,7 @@ export interface Payment extends Base {
 export const FEED_UNITS = ['kg', 'maund', 'bag', 'bale', 'trolley'] as const
 export type FeedUnit = (typeof FEED_UNITS)[number]
 /** Expense categories that are feed: buying them with a quantity adds to that feed's stock. */
-export const FEED_CATEGORIES = ['bhoosa', 'silage', 'concentrate', 'khal', 'choker', 'feed', 'straw'] as const
+export const FEED_CATEGORIES = ['bhoosa', 'silage', 'concentrate', 'khal', 'choker', 'calf_starter', 'feed', 'straw'] as const
 export type FeedCategory = (typeof FEED_CATEGORIES)[number]
 
 /**
@@ -318,7 +318,8 @@ export interface FeedItem extends Base {
   perDay: number
   section: Section
   active: boolean
-  perCow?: number // kg per cow or buffalo per day
+  perCow?: number // kg per cow or buffalo per day (calves under a year not included)
+  perCalf?: number // kg per calf (cow or buffalo under a year) per day
   perGoat?: number // kg per goat per day
   perSheep?: number // kg per sheep per day
   bagKg?: number // weight of one bag, for purchases entered in bags (default 50)

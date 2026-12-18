@@ -84,6 +84,7 @@ export function FeedDetail() {
   const h = herdOn(data.animals, now)
   const parts = [
     { n: h.cattle, rate: s?.perCow, label: t('cows_and_buffalo') },
+    { n: h.calves, rate: s?.perCalf, label: h.calves === 1 ? t('calf') : t('calves') },
     { n: h.goats, rate: s?.perGoat, label: t('goat_pl') },
     { n: h.sheep, rate: s?.perSheep, label: t('sheep_pl') },
   ].filter((p) => p.n > 0 && p.rate)
@@ -157,10 +158,11 @@ export function FeedSettingsForm() {
   const [perCow, setPerCow] = useState(s?.perCow?.toString() ?? '')
   const [perGoat, setPerGoat] = useState(s?.perGoat?.toString() ?? '')
   const [perSheep, setPerSheep] = useState(s?.perSheep?.toString() ?? '')
+  const [perCalf, setPerCalf] = useState(s?.perCalf?.toString() ?? '')
   const [bagKg, setBagKg] = useState((s?.bagKg ?? DEFAULT_BAG_KG).toString())
   const [active, setActive] = useState(s?.active ?? true)
   if (!c) return <Page title="?"><Empty /></Page>
-  const draft = { perCow: toNum(perCow), perGoat: toNum(perGoat), perSheep: toNum(perSheep) }
+  const draft = { perCow: toNum(perCow), perCalf: toNum(perCalf), perGoat: toNum(perGoat), perSheep: toNum(perSheep) }
   const total = dailyUse({ ...(s ?? {}), ...draft } as never, h)
   const save = async () => {
     const rec = { ...draft, bagKg: toNum(bagKg) || DEFAULT_BAG_KG, active }
@@ -178,6 +180,7 @@ export function FeedSettingsForm() {
     <Page title={`⚙️ ${feedName(c)}`}>
       <p className="muted small">{t('feed_rates_help')}</p>
       {row(t('per_cow'), h.cattle, perCow, setPerCow)}
+      {row(t('per_calf'), h.calves, perCalf, setPerCalf)}
       {row(t('per_goat'), h.goats, perGoat, setPerGoat)}
       {row(t('per_sheep'), h.sheep, perSheep, setPerSheep)}
       <div className="info-box">🌾 {t('total_per_day')}: <b>{kgText(t, total)}</b></div>

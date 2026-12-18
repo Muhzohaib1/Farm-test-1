@@ -770,9 +770,9 @@ export const en = {
   ran_out_on: 'Ran out on {d}',
   out_of_stock: 'Out of stock',
   feed_no_qty: '{n} expenses for this feed have no quantity, so they don\'t add to the stock. Open them to add it.',
-  feed_rates_help: 'Average kg each animal eats of this feed per day. Leave empty for animals that don\'t get it.',
+  feed_rates_help: 'Average kg each animal eats of this feed per day. Cows and buffalo under 1 year (by date of birth) count as calves. Leave empty for animals that don\'t get it.',
   kg_per_day: 'kg per day',
-  per_cow: 'Each cow / buffalo',
+  per_cow: 'Each cow / buffalo (1 year and over)',
   per_goat: 'Each goat',
   per_sheep: 'Each sheep',
   on_farm_now: '{n} on the farm now',
@@ -805,6 +805,10 @@ export const en = {
   whole_year: 'whole year {y}',
   by_category_year_help: 'Totals for the whole year: spread costs show every monthly share in this year added together. Tap a month in the table above to see just that month.',
   by_category_month_help: 'Just this month. Tap the month again in the table above to go back to the whole year.',
+  cat_calf_starter: 'Calf starter',
+  calves: 'Calves',
+  calf: 'Calf',
+  per_calf: 'Each calf (under 1 year)',
 } as const
 
 export type Key = keyof typeof en

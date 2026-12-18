@@ -3,7 +3,7 @@ import type { Animal, Base, FeedItem, Worker } from '../db/types'
 import { computeAlerts } from './alerts'
 import { cowProfit, milkId } from './dairy'
 import { buildData, type RawData } from './data'
-import { feedLow, feedStock } from './feed'
+import { feedLow, feedStock, herdOn } from './feed'
 import { investmentRecovery, ledger, spread, summariseRange } from './finance'
 import { wageBalance, wageMonths, wagesDue } from './staff'
 import { todayChecklist, upcoming } from './upcoming'
@@ -201,5 +201,21 @@ describe('spreading big costs', () => {
     expect(summariseRange(e, '2026-06-01', '2026-06-30').running).toBe(10000 + 95000)
     expect(summariseRange(e, '2026-07-01', '2026-07-31').running).toBe(10000)
     expect(investmentRecovery(e, '2026-12-31').invested).toBe(0)
+  })
+})
+
+describe('calves and feed', () => {
+  it('counts cows and buffalo under a year as calves with their own amount', () => {
+    const big = cow()
+    const calf = cow({ dob: '2026-06-01', lastCalved: undefined })
+    const noDob = cow({ dob: undefined })
+    const s: FeedItem = { ...base(), id: 'feed:bhoosa', name: 'Bhoosa', unit: 'kg', category: 'bhoosa', perDay: 0, section: 'shared', active: true, perCow: 8, perCalf: 2 }
+    const starter: FeedItem = { ...s, id: 'feed:calf_starter', category: 'calf_starter', perCow: undefined, perCalf: 1 }
+    const data = farm({ animals: [big, calf, noDob], feedItems: [s, starter] })
+    expect(herdOn(data.animals, NOW)).toMatchObject({ cattle: 2, calves: 1 })
+    expect(feedStock(data, 'bhoosa', NOW).perDay).toBe(18)
+    expect(feedStock(data, 'calf_starter', NOW).perDay).toBe(1)
+    // a year after birth the calf eats like a cow
+    expect(herdOn(data.animals, '2027-06-01')).toMatchObject({ cattle: 3, calves: 0 })
   })
 })

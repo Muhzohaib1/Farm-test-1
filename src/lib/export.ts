@@ -138,8 +138,8 @@ export function buildSheets(data: FarmData): Sheet[] {
     },
     {
       name: 'Feed use per day',
-      headers: ['Feed', 'kg per cow/buffalo', 'kg per goat', 'kg per sheep', 'Bag weight (kg)', 'In use'],
-      rows: data.feedItems.filter((x) => x.id.startsWith('feed:')).map((x) => [x.name, x.perCow, x.perGoat, x.perSheep, x.bagKg, x.active ? 'yes' : '']),
+      headers: ['Feed', 'kg per cow/buffalo', 'kg per calf', 'kg per goat', 'kg per sheep', 'Bag weight (kg)', 'In use'],
+      rows: data.feedItems.filter((x) => x.id.startsWith('feed:')).map((x) => [x.name, x.perCow, x.perCalf, x.perGoat, x.perSheep, x.bagKg, x.active ? 'yes' : '']),
     },
     {
       name: 'Feed counts',
